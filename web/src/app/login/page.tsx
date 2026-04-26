@@ -1,0 +1,105 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import { apiRequest, saveUser, type AuthUser, type UserRole } from "@/lib/api";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
+
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "");
+    const password = String(form.get("password") ?? "");
+    const fullName = String(form.get("full_name") ?? "");
+    const role = String(form.get("role") ?? "founder") as UserRole;
+
+    try {
+      const user = await apiRequest<AuthUser>(
+        mode === "login" ? "/auth/login" : "/auth/signup",
+        {
+          method: "POST",
+          body: JSON.stringify(
+            mode === "login"
+              ? { email, password }
+              : { email, password, full_name: fullName, role },
+          ),
+        },
+      );
+      saveUser(user);
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-12">
+      <div className="w-full max-w-md panel p-7">
+        <button onClick={() => router.push("/")} className="mb-6 text-sm font-bold text-teal-800">
+          Back home
+        </button>
+        <span className="badge">FounderAI</span>
+        <h1 className="mt-4 text-3xl font-black">Access your workspace</h1>
+        <p className="mt-2 text-slate-600">
+          Login or create a founder, investor or admin prototype account.
+        </p>
+
+        <div className="mt-6 grid grid-cols-2 rounded-lg bg-slate-100 p-1">
+          <button
+            onClick={() => setMode("login")}
+            className={`rounded-md px-3 py-2 font-bold ${mode === "login" ? "bg-white shadow-sm" : "text-slate-500"}`}
+          >
+            Login
+          </button>
+          <button
+            onClick={() => setMode("signup")}
+            className={`rounded-md px-3 py-2 font-bold ${mode === "signup" ? "bg-white shadow-sm" : "text-slate-500"}`}
+          >
+            Sign up
+          </button>
+        </div>
+
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          {mode === "signup" && (
+            <>
+              <div>
+                <label className="label">Full name</label>
+                <input name="full_name" className="field" required />
+              </div>
+              <div>
+                <label className="label">Account type</label>
+                <select name="role" className="field">
+                  <option value="founder">Founder</option>
+                  <option value="investor">Investor</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+            </>
+          )}
+          <div>
+            <label className="label">Email</label>
+            <input name="email" type="email" className="field" required />
+          </div>
+          <div>
+            <label className="label">Password</label>
+            <input name="password" type="password" className="field" required />
+          </div>
+          {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          <button disabled={loading} className="w-full button-primary">
+            {loading ? "Working..." : mode === "login" ? "Login" : "Create account"}
+          </button>
+        </form>
+      </div>
+    </main>
+  );
+}

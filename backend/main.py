@@ -695,6 +695,15 @@ def home():
     return {"message": "FounderAI backend running 🚀"}
 
 
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "service": "founder-ai-api",
+        "environment": ENVIRONMENT,
+    }
+
+
 @app.post("/auth/signup")
 def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     email = normalize_email(payload.email)

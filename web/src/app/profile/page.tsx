@@ -1,0 +1,332 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { RequireUser } from "@/components/RequireUser";
+import { ScoreMeter } from "@/components/VisualBits";
+import { apiRequest, type AuthUser, type InvestmentPlan } from "@/lib/api";
+
+type FounderProfile = Record<string, string | number | null>;
+type InvestorProfile = Record<string, string | null>;
+
+export default function ProfilePage() {
+  return (
+    <RequireUser>
+      {(user) => (user.role === "investor" ? <InvestorProfilePage user={user} /> : <FounderProfilePage user={user} />)}
+    </RequireUser>
+  );
+}
+
+function FounderProfilePage({ user }: { user: AuthUser }) {
+  const [profile, setProfile] = useState<FounderProfile | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    apiRequest<{ profile: FounderProfile | null }>(`/users/${user.id}/founder-profile`).then((data) => {
+      setProfile(data.profile);
+      setEditing(!data.profile);
+    });
+  }, [user.id]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoading(true);
+    setMessage("");
+    const form = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      const result = await apiRequest<{ profile: FounderProfile; evaluation_error?: string }>(
+        `/users/${user.id}/founder-profile`,
+        { method: "PUT", body: JSON.stringify(form) },
+      );
+      setProfile(result.profile);
+      setEditing(false);
+      setMessage(result.evaluation_error ? `Saved, but evaluation failed: ${result.evaluation_error}` : "Profile saved and evaluated.");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not save profile.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div>
+      <span className="badge">Founder workspace</span>
+      <h1 className="mt-4 text-4xl font-black">Profile & evaluation</h1>
+      <p className="mt-2 max-w-2xl text-slate-600">
+        Build the profile that powers your AI recommendation, investor plan and matching.
+      </p>
+
+      {message && <p className="mt-6 rounded-lg bg-teal-50 p-3 text-teal-800">{message}</p>}
+
+      {!editing && profile && (
+        <FounderProfileView profile={profile} onEdit={() => setEditing(true)} />
+      )}
+
+      {!editing && !profile && (
+        <section className="mt-8 panel p-6">
+          <h2 className="text-2xl font-black">No founder profile yet</h2>
+          <p className="mt-2 text-slate-600">Add your founder and startup details to unlock evaluation, matching and personalised AI guidance.</p>
+          <button onClick={() => setEditing(true)} className="mt-5 button-primary">Add profile</button>
+        </section>
+      )}
+
+      {editing && (
+        <form onSubmit={save} className="mt-8 grid gap-6">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-2xl font-black">{profile ? "Edit founder profile" : "Create founder profile"}</h2>
+            {profile && (
+              <button type="button" onClick={() => setEditing(false)} className="button-secondary">
+                Cancel
+              </button>
+            )}
+          </div>
+
+          <Section title="Basics">
+            <Field name="founder_name" label="Founder name" defaultValue={text(profile, "founder_name", user.full_name ?? "")} />
+            <Field name="startup_name" label="Startup name" defaultValue={text(profile, "startup_name")} />
+            <Field name="industry" label="Industry" defaultValue={text(profile, "industry")} />
+            <Select name="stage" label="Startup stage" defaultValue={text(profile, "stage", "Idea")} options={["Idea", "MVP", "Growth"]} />
+            <Select name="experience" label="Experience level" defaultValue={text(profile, "experience", "Beginner")} options={["Beginner", "Intermediate", "Experienced"]} />
+            <Field name="location" label="Location" defaultValue={text(profile, "location")} />
+          </Section>
+
+          <Section title="Problem & solution">
+            <TextArea name="idea" label="Startup idea" defaultValue={text(profile, "idea")} />
+            <TextArea name="problem" label="Problem" defaultValue={text(profile, "problem")} />
+            <TextArea name="solution" label="Solution" defaultValue={text(profile, "solution")} />
+            <TextArea name="target_customer" label="Target customer" defaultValue={text(profile, "target_customer")} />
+            <TextArea name="business_model" label="Business model" defaultValue={text(profile, "business_model")} />
+          </Section>
+
+          <Section title="Traction & funding">
+            <TextArea name="traction" label="Traction" defaultValue={text(profile, "traction")} />
+            <Field name="revenue" label="Revenue / users" defaultValue={text(profile, "revenue")} />
+            <Field name="team_size" label="Team size" defaultValue={text(profile, "team_size")} />
+            <Field name="funding_need" label="Funding need" defaultValue={text(profile, "funding_need")} />
+            <Field name="website" label="Website / demo" defaultValue={text(profile, "website")} />
+            <Field name="pitch_deck_url" label="Pitch deck link" defaultValue={text(profile, "pitch_deck_url")} />
+          </Section>
+
+          <button disabled={loading} className="button-primary w-fit">
+            {loading ? "Saving and evaluating..." : "Save profile"}
+          </button>
+        </form>
+      )}
+
+      {profile?.evaluation_result && (
+        <section className="mt-10 panel p-6">
+          <h2 className="text-2xl font-black">Saved evaluation</h2>
+          <p className="mt-2 text-slate-600">{text(profile, "evaluation_summary")}</p>
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <Info label="Decision" value={text(profile, "evaluation_decision", "Pending")} />
+            <Info label="AI confidence" value={text(profile, "evaluation_confidence", "Medium")} />
+            <Info label="Human review" value={text(profile, "human_review_required", "Yes")} />
+            <Info label="Programme track" value={text(profile, "programme_track", "Validation sprint")} />
+            <Info label="Escalation reason" value={text(profile, "escalation_reason", "Human mentor review recommended.")} />
+          </div>
+          <div className="mt-5 grid gap-3 md:grid-cols-4">
+            {[
+              ["Overall", "evaluation_score"],
+              ["Idea", "idea_score"],
+              ["Market", "market_score"],
+              ["Team", "team_score"],
+              ["Traction", "traction_score"],
+              ["Business model", "business_model_score"],
+              ["Investor readiness", "investment_readiness_score"],
+            ].map(([label, key]) => (
+              <ScoreMeter key={key} label={label} value={number(profile, key)} />
+            ))}
+          </div>
+          <div className="mt-5 grid gap-3 md:grid-cols-3">
+            <Info label="Strengths" value={text(profile, "evaluation_strengths", "-")} />
+            <Info label="Risks" value={text(profile, "evaluation_risks", "-")} />
+            <Info label="Next steps" value={text(profile, "evaluation_next_steps", "-")} />
+          </div>
+          <div className="mt-5 grid gap-3 md:grid-cols-3">
+            <Info label="7-day action plan" value={text(profile, "seven_day_plan", "-")} />
+            <Info label="30-day plan" value={text(profile, "thirty_day_plan", "-")} />
+            <Info label="Investor readiness checklist" value={text(profile, "investor_readiness_checklist", "-")} />
+          </div>
+          <p className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+            {text(profile, "fairness_note", "Human review should confirm the recommendation is based on venture evidence, not privilege signals.")}
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function FounderProfileView({ profile, onEdit }: { profile: FounderProfile; onEdit: () => void }) {
+  return (
+    <section className="mt-8 grid gap-6">
+      <div className="panel p-6">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
+          <div>
+            <p className="text-sm font-bold uppercase text-slate-400">{text(profile, "founder_name", "Founder")}</p>
+            <h2 className="mt-1 text-3xl font-black">{text(profile, "startup_name", "Startup profile")}</h2>
+            <p className="mt-2 max-w-3xl text-slate-600">{text(profile, "idea", "No idea summary saved yet.")}</p>
+          </div>
+          <button onClick={onEdit} className="button-primary">Edit profile</button>
+        </div>
+        <div className="mt-6 grid gap-3 md:grid-cols-4">
+          <Info label="Industry" value={text(profile, "industry", "-")} />
+          <Info label="Stage" value={text(profile, "stage", "-")} />
+          <Info label="Location" value={text(profile, "location", "-")} />
+          <Info label="Funding need" value={text(profile, "funding_need", "-")} />
+        </div>
+      </div>
+
+      <section className="panel p-6">
+        <h2 className="text-2xl font-black">Business profile</h2>
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          <Info label="Problem" value={text(profile, "problem", "-")} />
+          <Info label="Solution" value={text(profile, "solution", "-")} />
+          <Info label="Target customer" value={text(profile, "target_customer", "-")} />
+          <Info label="Business model" value={text(profile, "business_model", "-")} />
+          <Info label="Traction" value={text(profile, "traction", "-")} />
+          <Info label="Revenue / users" value={text(profile, "revenue", "-")} />
+          <Info label="Team size" value={text(profile, "team_size", "-")} />
+          <Info label="Website / demo" value={text(profile, "website", "-")} />
+        </div>
+      </section>
+    </section>
+  );
+}
+
+function InvestorProfilePage({ user }: { user: AuthUser }) {
+  const [profile, setProfile] = useState<InvestorProfile | null>(null);
+  const [plans, setPlans] = useState<InvestmentPlan[]>([]);
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    const data = await apiRequest<{ profile: InvestorProfile | null; plans: InvestmentPlan[] }>(
+      `/users/${user.id}/investor-profile`,
+    );
+    setProfile(data.profile);
+    setPlans(data.plans ?? []);
+  }, [user.id]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = Object.fromEntries(new FormData(event.currentTarget));
+    await apiRequest(`/users/${user.id}/investor-profile`, { method: "PUT", body: JSON.stringify(form) });
+    setMessage("Investor profile saved.");
+    await load();
+  }
+
+  async function addPlan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = Object.fromEntries(new FormData(event.currentTarget));
+    await apiRequest(`/users/${user.id}/investment-plans`, { method: "POST", body: JSON.stringify(form) });
+    setMessage("Investment plan saved.");
+    await load();
+  }
+
+  return (
+    <div>
+      <span className="badge">Investor workspace</span>
+      <h1 className="mt-4 text-4xl font-black">Investor profile</h1>
+      <p className="mt-2 max-w-2xl text-slate-600">Describe who you are and what kind of founders you want to invest in.</p>
+      {message && <p className="mt-6 rounded-lg bg-teal-50 p-3 text-teal-800">{message}</p>}
+
+      <form onSubmit={saveProfile} className="mt-8 panel grid gap-4 p-6 md:grid-cols-2">
+        <Field name="investor_name" label="Name" defaultValue={text(profile, "investor_name", user.full_name ?? "")} />
+        <Field name="firm" label="Firm / organisation" defaultValue={text(profile, "firm")} />
+        <Field name="role_title" label="Role / title" defaultValue={text(profile, "role_title")} />
+        <Field name="location" label="Location" defaultValue={text(profile, "location")} />
+        <Field name="website" label="Website" defaultValue={text(profile, "website")} />
+        <TextArea name="bio" label="Short bio / thesis summary" defaultValue={text(profile, "bio")} />
+        <button className="button-primary w-fit">Save profile</button>
+      </form>
+
+      <section className="mt-8">
+        <h2 className="text-2xl font-black">Investment plans</h2>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {plans.map((plan) => (
+            <div key={plan.id} className="panel p-5">
+              <h3 className="text-xl font-black">{plan.plan_name || "Investment plan"}</h3>
+              <p className="mt-2 text-slate-600">{plan.thesis}</p>
+              <p className="mt-3 text-sm text-slate-500">{plan.sectors} · {plan.stages}</p>
+            </div>
+          ))}
+        </div>
+        <form onSubmit={addPlan} className="mt-5 panel grid gap-4 p-6 md:grid-cols-2">
+          <Field name="plan_name" label="Plan name" />
+          <Field name="sectors" label="Sectors" />
+          <Field name="stages" label="Stages" />
+          <Field name="geography" label="Geography" />
+          <Field name="ticket_min" label="Ticket min" />
+          <Field name="ticket_max" label="Ticket max" />
+          <Select name="interest_level" label="Interest level" options={["High", "Medium", "Low"]} />
+          <TextArea name="thesis" label="Thesis" />
+          <button className="button-primary w-fit">Add investment plan</button>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="panel grid gap-4 p-6 md:grid-cols-2">
+      <h2 className="md:col-span-2 text-2xl font-black">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Field({ name, label, defaultValue = "" }: { name: string; label: string; defaultValue?: string }) {
+  return (
+    <label>
+      <span className="label">{label}</span>
+      <input name={name} defaultValue={defaultValue} className="field" />
+    </label>
+  );
+}
+
+function TextArea({ name, label, defaultValue = "" }: { name: string; label: string; defaultValue?: string }) {
+  return (
+    <label className="md:col-span-2">
+      <span className="label">{label}</span>
+      <textarea name={name} defaultValue={defaultValue} className="field min-h-28" />
+    </label>
+  );
+}
+
+function Select({ name, label, options, defaultValue }: { name: string; label: string; options: string[]; defaultValue?: string }) {
+  return (
+    <label>
+      <span className="label">{label}</span>
+      <select name={name} defaultValue={defaultValue ?? options[0]} className="field">
+        {options.map((option) => (
+          <option key={option} value={option}>{option}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+      <p className="text-sm font-bold text-slate-500">{label}</p>
+      <p className="mt-1 whitespace-pre-line text-slate-700">{value}</p>
+    </div>
+  );
+}
+
+function text(data: Record<string, unknown> | null, key: string, fallback = "") {
+  const value = data?.[key];
+  return value === null || value === undefined ? fallback : String(value);
+}
+
+function number(data: Record<string, unknown> | null, key: string) {
+  const value = Number(data?.[key] ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
