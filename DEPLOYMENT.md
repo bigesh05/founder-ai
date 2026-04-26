@@ -30,6 +30,7 @@ PYTHON_VERSION=3.12.8
 ```
 
 Use Supabase's **Session Pooler** connection string for Render. Do not use the direct `db.[PROJECT-REF].supabase.co:5432` URL on Render if it resolves to IPv6 and gives `Network is unreachable`.
+Add these directly in Render's Environment tab. Render does not use your local `.env` file.
 
 ## Frontend on Vercel
 
@@ -45,6 +46,8 @@ Environment variable:
 ```env
 NEXT_PUBLIC_API_BASE_URL=https://your-render-backend-url.onrender.com
 ```
+
+Add this directly in Vercel's Environment Variables settings.
 
 After Vercel gives you a domain, put that exact domain in Render's `ALLOWED_ORIGINS`.
 
