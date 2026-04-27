@@ -72,7 +72,7 @@ function FounderCommandCenter({ user }: { user: AuthUser }) {
         <>
           <section className="mt-8 grid gap-4 md:grid-cols-4">
             <MetricCard label="Profile completion" value={`${completion}%`} accent />
-            <MetricCard label="Readiness score" value={`${profile.score_value ?? 0}/10`} />
+            <MetricCard label="Readiness score" value={`${scoreValue(profile)}/10`} />
             <MetricCard label="Best investor match" value={`${bestMatch}%`} accent />
             <MetricCard label="Progress updates" value={updates.length} />
           </section>
@@ -101,7 +101,7 @@ function InvestorCommandCenter({ user }: { user: AuthUser }) {
 
   useEffect(() => {
     apiRequest<Founder[]>("/founders")
-      .then((data) => setFounders((data ?? []).sort((a, b) => (b.score_value ?? 0) - (a.score_value ?? 0))))
+      .then((data) => setFounders((data ?? []).sort((a, b) => scoreValue(b) - scoreValue(a))))
       .catch((err) => setError(err.message));
     apiRequest<{ matches: FounderInvestorMatch[] }>(`/matches?user_id=${user.id}`)
       .then((data) => setMatches(data.matches ?? []))
@@ -110,7 +110,7 @@ function InvestorCommandCenter({ user }: { user: AuthUser }) {
 
   const evaluated = founders.filter((founder) => founder.score || founder.summary).length;
   const avg = founders.length
-    ? (founders.reduce((sum, founder) => sum + (founder.score_value ?? 0), 0) / founders.length).toFixed(1)
+    ? (founders.reduce((sum, founder) => sum + scoreValue(founder), 0) / founders.length).toFixed(1)
     : "0";
   const best = matches[0]?.match_percentage ?? 0;
 
@@ -154,14 +154,14 @@ function AdminFounderRecords() {
 
   useEffect(() => {
     apiRequest<Founder[]>("/founders")
-      .then((data) => setFounders((data ?? []).sort((a, b) => (b.score_value ?? 0) - (a.score_value ?? 0))))
+      .then((data) => setFounders((data ?? []).sort((a, b) => scoreValue(b) - scoreValue(a))))
       .catch((err) => setError(err.message));
   }, []);
 
   const evaluated = founders.filter((founder) => founder.score || founder.summary).length;
   const reviewNeeded = founders.filter((founder) => founder.human_review_required !== "No").length;
   const avg = founders.length
-    ? (founders.reduce((sum, founder) => sum + (founder.score_value ?? 0), 0) / founders.length).toFixed(1)
+    ? (founders.reduce((sum, founder) => sum + scoreValue(founder), 0) / founders.length).toFixed(1)
     : "0";
 
   return (
@@ -206,7 +206,7 @@ function AdminFounderRecords() {
                     </div>
                   </div>
                   <div className="grid min-w-80 gap-3 sm:grid-cols-2">
-                    <ScoreMeter label="Readiness" value={founder.score_value ?? 0} />
+                    <ScoreMeter label="Readiness" value={scoreValue(founder)} />
                     <ScoreMeter label="Traction" value={founder.traction_score ?? 0} />
                   </div>
                 </div>
@@ -263,7 +263,7 @@ function FounderListCard({ founder, label }: { founder: Founder; label: string }
           <p className="mt-2 max-w-3xl leading-7 text-slate-600">{founder.summary || founder.idea || "No summary saved yet."}</p>
         </div>
         <div className="grid min-w-80 gap-3 sm:grid-cols-2">
-          <ScoreMeter label="Readiness" value={founder.score_value ?? 0} />
+          <ScoreMeter label="Readiness" value={scoreValue(founder)} />
           <ScoreMeter label="Traction" value={founder.traction_score ?? 0} />
         </div>
       </div>
@@ -300,7 +300,7 @@ function FounderFullRecord({ founder }: { founder: Founder }) {
         <section className="rounded-lg border border-slate-200 bg-white p-5">
           <h3 className="text-xl font-black">Evaluation record</h3>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <ScoreMeter label="Overall" value={founder.score_value ?? 0} />
+            <ScoreMeter label="Overall" value={scoreValue(founder)} />
             <ScoreMeter label="Idea" value={founder.idea_score ?? 0} />
             <ScoreMeter label="Market" value={founder.market_score ?? 0} />
             <ScoreMeter label="Team" value={founder.team_score ?? 0} />
@@ -388,4 +388,9 @@ function profileCompletion(profile: Founder) {
   ];
   const complete = keys.filter((key) => Boolean(profile[key])).length;
   return Math.round((complete / keys.length) * 100);
+}
+
+function scoreValue(founder: Founder | null) {
+  if (!founder) return 0;
+  return founder.score_value ?? founder.evaluation_score ?? 0;
 }

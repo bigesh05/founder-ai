@@ -18,6 +18,7 @@ export type Founder = {
   experience?: string | null;
   decision?: string | null;
   score_value?: number;
+  evaluation_score?: number;
   idea_score?: number;
   market_score?: number;
   team_score?: number;
