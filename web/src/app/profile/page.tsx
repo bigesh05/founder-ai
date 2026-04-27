@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { RequireUser } from "@/components/RequireUser";
-import { ScoreMeter } from "@/components/VisualBits";
+import { EmptyState, PageHeader, ScoreMeter } from "@/components/VisualBits";
 import { apiRequest, type AuthUser, type InvestmentPlan } from "@/lib/api";
 
 type FounderProfile = Record<string, string | number | null>;
@@ -197,6 +197,8 @@ function FounderProfileView({ profile, onEdit }: { profile: FounderProfile; onEd
 function InvestorProfilePage({ user }: { user: AuthUser }) {
   const [profile, setProfile] = useState<InvestorProfile | null>(null);
   const [plans, setPlans] = useState<InvestmentPlan[]>([]);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [addingPlan, setAddingPlan] = useState(false);
   const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
@@ -204,6 +206,7 @@ function InvestorProfilePage({ user }: { user: AuthUser }) {
       `/users/${user.id}/investor-profile`,
     );
     setProfile(data.profile);
+    setEditingProfile(!data.profile);
     setPlans(data.plans ?? []);
   }, [user.id]);
 
@@ -217,6 +220,7 @@ function InvestorProfilePage({ user }: { user: AuthUser }) {
     const form = Object.fromEntries(new FormData(event.currentTarget));
     await apiRequest(`/users/${user.id}/investor-profile`, { method: "PUT", body: JSON.stringify(form) });
     setMessage("Investor profile saved.");
+    setEditingProfile(false);
     await load();
   }
 
@@ -225,50 +229,128 @@ function InvestorProfilePage({ user }: { user: AuthUser }) {
     const form = Object.fromEntries(new FormData(event.currentTarget));
     await apiRequest(`/users/${user.id}/investment-plans`, { method: "POST", body: JSON.stringify(form) });
     setMessage("Investment plan saved.");
+    setAddingPlan(false);
     await load();
   }
 
   return (
     <div>
-      <span className="badge">Investor workspace</span>
-      <h1 className="mt-4 text-4xl font-black">Investor profile</h1>
-      <p className="mt-2 max-w-2xl text-slate-600">Describe who you are and what kind of founders you want to invest in.</p>
+      <PageHeader
+        eyebrow="Investor workspace"
+        title="Investor profile"
+        description="A clean investor dossier that founders and the matching engine can understand."
+        action={
+          profile && !editingProfile ? (
+            <button onClick={() => setEditingProfile(true)} className="button-primary">Edit profile</button>
+          ) : null
+        }
+      />
       {message && <p className="mt-6 rounded-lg bg-teal-50 p-3 text-teal-800">{message}</p>}
 
-      <form onSubmit={saveProfile} className="mt-8 panel grid gap-4 p-6 md:grid-cols-2">
-        <Field name="investor_name" label="Name" defaultValue={text(profile, "investor_name", user.full_name ?? "")} />
-        <Field name="firm" label="Firm / organisation" defaultValue={text(profile, "firm")} />
-        <Field name="role_title" label="Role / title" defaultValue={text(profile, "role_title")} />
-        <Field name="location" label="Location" defaultValue={text(profile, "location")} />
-        <Field name="website" label="Website" defaultValue={text(profile, "website")} />
-        <TextArea name="bio" label="Short bio / thesis summary" defaultValue={text(profile, "bio")} />
-        <button className="button-primary w-fit">Save profile</button>
-      </form>
+      {!editingProfile && profile && <InvestorProfileView profile={profile} />}
+
+      {!editingProfile && !profile && (
+        <div className="mt-8">
+          <EmptyState
+            title="Create your investor dossier"
+            text="Add your profile once so founders can understand your focus and the platform can calculate useful matches."
+            action={<button onClick={() => setEditingProfile(true)} className="button-primary">Create investor profile</button>}
+          />
+        </div>
+      )}
+
+      {editingProfile && (
+        <form onSubmit={saveProfile} className="mt-8 panel grid gap-4 p-6 md:grid-cols-2">
+          <div className="flex items-center justify-between gap-4 md:col-span-2">
+            <h2 className="text-2xl font-black">{profile ? "Edit investor profile" : "Create investor profile"}</h2>
+            {profile && (
+              <button type="button" onClick={() => setEditingProfile(false)} className="button-secondary">
+                Cancel
+              </button>
+            )}
+          </div>
+          <Field name="investor_name" label="Name" defaultValue={text(profile, "investor_name", user.full_name ?? "")} />
+          <Field name="firm" label="Firm / organisation" defaultValue={text(profile, "firm")} />
+          <Field name="role_title" label="Role / title" defaultValue={text(profile, "role_title")} />
+          <Field name="location" label="Location" defaultValue={text(profile, "location")} />
+          <Field name="website" label="Website" defaultValue={text(profile, "website")} />
+          <TextArea name="bio" label="Short bio / thesis summary" defaultValue={text(profile, "bio")} />
+          <button className="button-primary w-fit">Save profile</button>
+        </form>
+      )}
 
       <section className="mt-8">
-        <h2 className="text-2xl font-black">Investment plans</h2>
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+          <div>
+            <p className="text-sm font-bold uppercase text-slate-400">Investment thesis</p>
+            <h2 className="mt-1 text-2xl font-black">Investment plans</h2>
+          </div>
+          {!addingPlan && (
+            <button onClick={() => setAddingPlan(true)} className="button-primary">
+              Add investment plan
+            </button>
+          )}
+        </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {plans.map((plan) => (
             <div key={plan.id} className="panel p-5">
               <h3 className="text-xl font-black">{plan.plan_name || "Investment plan"}</h3>
               <p className="mt-2 text-slate-600">{plan.thesis}</p>
-              <p className="mt-3 text-sm text-slate-500">{plan.sectors} · {plan.stages}</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <Info label="Sectors" value={plan.sectors || "-"} />
+                <Info label="Stages" value={plan.stages || "-"} />
+                <Info label="Ticket" value={`${plan.ticket_min || "-"} to ${plan.ticket_max || "-"}`} />
+                <Info label="Geography" value={plan.geography || "-"} />
+              </div>
             </div>
           ))}
         </div>
-        <form onSubmit={addPlan} className="mt-5 panel grid gap-4 p-6 md:grid-cols-2">
-          <Field name="plan_name" label="Plan name" />
-          <Field name="sectors" label="Sectors" />
-          <Field name="stages" label="Stages" />
-          <Field name="geography" label="Geography" />
-          <Field name="ticket_min" label="Ticket min" />
-          <Field name="ticket_max" label="Ticket max" />
-          <Select name="interest_level" label="Interest level" options={["High", "Medium", "Low"]} />
-          <TextArea name="thesis" label="Thesis" />
-          <button className="button-primary w-fit">Add investment plan</button>
-        </form>
+        {plans.length === 0 && !addingPlan && (
+          <div className="mt-4">
+            <EmptyState
+              title="No investment plans yet"
+              text="Create at least one plan so founder matches can be ranked by stage, sector, geography and ticket size."
+              action={<button onClick={() => setAddingPlan(true)} className="button-primary">Add investment plan</button>}
+            />
+          </div>
+        )}
+        {addingPlan && (
+          <form onSubmit={addPlan} className="mt-5 panel grid gap-4 p-6 md:grid-cols-2">
+            <div className="flex items-center justify-between gap-4 md:col-span-2">
+              <h3 className="text-2xl font-black">Add investment plan</h3>
+              <button type="button" onClick={() => setAddingPlan(false)} className="button-secondary">Cancel</button>
+            </div>
+            <Field name="plan_name" label="Plan name" />
+            <Field name="sectors" label="Sectors" />
+            <Field name="stages" label="Stages" />
+            <Field name="geography" label="Geography" />
+            <Field name="ticket_min" label="Ticket min" />
+            <Field name="ticket_max" label="Ticket max" />
+            <Select name="interest_level" label="Interest level" options={["High", "Medium", "Low"]} />
+            <TextArea name="thesis" label="Thesis" />
+            <button className="button-primary w-fit">Save investment plan</button>
+          </form>
+        )}
       </section>
     </div>
+  );
+}
+
+function InvestorProfileView({ profile }: { profile: InvestorProfile }) {
+  return (
+    <section className="mt-8 panel p-6">
+      <div>
+        <p className="text-sm font-bold uppercase text-slate-400">{text(profile, "role_title", "Investor")}</p>
+        <h2 className="mt-1 text-3xl font-black">{text(profile, "firm", text(profile, "investor_name", "Investor profile"))}</h2>
+        <p className="mt-3 max-w-3xl leading-7 text-slate-600">{text(profile, "bio", "No thesis summary saved yet.")}</p>
+      </div>
+      <div className="mt-6 grid gap-3 md:grid-cols-4">
+        <Info label="Name" value={text(profile, "investor_name", "-")} />
+        <Info label="Location" value={text(profile, "location", "-")} />
+        <Info label="Website" value={text(profile, "website", "-")} />
+        <Info label="Signal" value="Visible to matched founders" />
+      </div>
+    </section>
   );
 }
 

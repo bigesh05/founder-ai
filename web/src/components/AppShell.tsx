@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { clearUser, type AuthUser } from "@/lib/api";
 
@@ -7,6 +8,12 @@ const roleLabels: Record<AuthUser["role"], string> = {
   founder: "Founder workspace",
   investor: "Investor workspace",
   admin: "Programme admin",
+};
+
+const roleCopy: Record<AuthUser["role"], string> = {
+  founder: "Build, evaluate, match, progress.",
+  investor: "Review better-fit founder signal.",
+  admin: "Operate the full programme layer.",
 };
 
 export function AppShell({
@@ -18,6 +25,7 @@ export function AppShell({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
 
   const nav =
     user.role === "admin"
@@ -42,37 +50,101 @@ export function AppShell({
     router.push("/");
   }
 
+  const initials = (user.full_name || user.email || "FA")
+    .split(/[ @.]/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+
   return (
-    <div className="app-shell grid min-h-screen grid-cols-[260px_1fr]">
-      <aside className="border-r border-slate-200 bg-white px-5 py-6">
+    <div className={`app-shell grid min-h-screen ${collapsed ? "lg:grid-cols-[76px_1fr]" : "lg:grid-cols-[280px_1fr]"}`}>
+      <aside className={`border-r border-slate-200 bg-white/95 py-6 ${collapsed ? "px-3" : "px-5"}`}>
         <div>
-          <p className="text-xl font-black">FounderAI</p>
-          <p className="mt-1 text-sm text-slate-500">{roleLabels[user.role]}</p>
+          <div className={`flex items-center ${collapsed ? "justify-center" : "justify-between gap-3"}`}>
+            <div className={`flex items-center ${collapsed ? "" : "gap-3"}`}>
+            <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-emerald-100 bg-white text-xl font-black text-emerald-700 shadow-sm">
+              <span className="-mt-0.5">ϟ</span>
+            </div>
+            {!collapsed && (
+            <div>
+              <p className="text-xl font-black tracking-tight">FounderAI</p>
+              <p className="mt-0.5 text-xs font-bold uppercase text-slate-400">{roleLabels[user.role]}</p>
+            </div>
+            )}
+            </div>
+            {!collapsed && (
+              <button
+                type="button"
+                onClick={() => setCollapsed(true)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg font-black text-slate-600 hover:bg-slate-50"
+                aria-label="Close menu"
+                title="Close menu"
+              >
+                ×
+              </button>
+            )}
+          </div>
+          {collapsed ? (
+            <button
+              type="button"
+              onClick={() => setCollapsed(false)}
+              className="mt-5 flex h-10 w-full items-center justify-center rounded-lg border border-slate-200 bg-white text-lg font-black text-slate-700 hover:bg-slate-50"
+              aria-label="Open menu"
+              title="Open menu"
+            >
+              ☰
+            </button>
+          ) : (
+          <p className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm font-medium leading-6 text-slate-600">
+            {roleCopy[user.role]}
+          </p>
+          )}
         </div>
-        <nav className="mt-8 space-y-2">
+        <nav className={`mt-7 space-y-1.5 ${collapsed ? "flex flex-col items-center" : ""}`}>
           {nav.map((item) => (
             <button
               key={item.href}
               onClick={() => router.push(item.href)}
-              className={`w-full rounded-lg px-3 py-2 text-left text-sm font-bold ${
+              title={collapsed ? item.label : undefined}
+              aria-label={item.label}
+              className={`group flex items-center rounded-lg text-left text-sm font-bold transition ${
+                collapsed ? "h-11 w-11 justify-center px-0 py-0" : "w-full gap-3 px-3 py-2.5"
+              } ${
                 pathname === item.href
-                  ? "bg-teal-50 text-teal-800"
-                  : "text-slate-700 hover:bg-slate-50"
+                  ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-100"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
               }`}
             >
-              {item.label}
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  pathname === item.href ? "bg-emerald-600" : "bg-slate-300 group-hover:bg-slate-500"
+                }`}
+              />
+              {!collapsed && item.label}
             </button>
           ))}
         </nav>
-        <div className="mt-10 border-t border-slate-200 pt-5">
-          <p className="text-xs font-bold uppercase text-slate-400">Signed in</p>
-          <p className="mt-2 break-words text-sm text-slate-700">{user.email}</p>
+        <div className="mt-8 border-t border-slate-200 pt-5">
+          <div className={`flex items-center ${collapsed ? "justify-center" : "gap-3"}`}>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-950 text-sm font-black text-white">
+              {initials || "FA"}
+            </div>
+            {!collapsed && (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-black">{user.full_name || "Signed in"}</p>
+              <p className="truncate text-xs font-medium text-slate-500">{user.email}</p>
+            </div>
+            )}
+          </div>
+          {!collapsed && (
           <button onClick={signOut} className="mt-4 w-full button-secondary">
             Sign out
           </button>
+          )}
         </div>
       </aside>
-      <main className="px-8 py-8">{children}</main>
+      <main className="min-w-0 px-6 py-7 lg:px-10">{children}</main>
     </div>
   );
 }

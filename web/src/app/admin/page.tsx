@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { RequireUser } from "@/components/RequireUser";
-import { MetricCard, PercentBadge, ScoreMeter } from "@/components/VisualBits";
+import { EmptyState, MetricCard, PageHeader, PercentBadge, ScoreMeter } from "@/components/VisualBits";
 import { apiRequest, type AdminImpact, type Founder, type FounderInvestorMatch, type Investor } from "@/lib/api";
 
 export default function AdminPage() {
@@ -29,9 +29,9 @@ function AdminContent() {
     ])
       .then(([impactData, founderData, investorData, matchData]) => {
         setImpact(impactData);
-        setFounders(founderData);
-        setInvestors(investorData);
-        setMatches(matchData.matches);
+        setFounders(founderData ?? []);
+        setInvestors(investorData ?? []);
+        setMatches(matchData.matches ?? []);
       })
       .catch((err) => setError(err.message));
   }, []);
@@ -56,18 +56,16 @@ function AdminContent() {
 
   return (
     <div>
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-        <div>
-          <span className="badge">Admin command center</span>
-          <h1 className="mt-4 text-4xl font-black">Programme operations</h1>
-          <p className="mt-2 max-w-3xl text-slate-600">
-            Monitor founder intake, AI review quality, investor coverage, matching health and programme progress from one operational view.
-          </p>
-        </div>
-        <div className="min-w-56">
-          <PercentBadge label="Data completeness" value={dataHealth} />
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Admin command center"
+        title="Programme operations"
+        description="Monitor founder intake, AI review quality, investor coverage, matching health and programme progress from one operational view."
+        action={
+          <div className="min-w-56">
+            <PercentBadge label="Data completeness" value={dataHealth} />
+          </div>
+        }
+      />
 
       <section className="mt-8 grid gap-4 xl:grid-cols-3">
         <OpsBlock title="Founder Pipeline">
@@ -91,45 +89,53 @@ function AdminContent() {
       </section>
 
       <section className="mt-10 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-        <div className="panel p-6">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-2xl font-black">Human Review Queue</h2>
-              <p className="mt-1 text-sm text-slate-500">Founder decisions that need an operator check before action.</p>
+        <div className="panel overflow-hidden">
+          <div className="border-b border-slate-200 px-6 py-5">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-black">Human Review Queue</h2>
+                <p className="mt-1 text-sm text-slate-500">Founder decisions that need an operator check before action.</p>
+              </div>
+              <span className="badge">{impact.review_queue.length} open</span>
             </div>
-            <span className="badge">{impact.review_queue.length} open</span>
           </div>
-          <div className="mt-5 overflow-hidden rounded-lg border border-slate-200">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Founder</th>
-                  <th className="px-4 py-3">Decision</th>
-                  <th className="px-4 py-3">Score</th>
-                  <th className="px-4 py-3">Review note</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {impact.review_queue.length === 0 && (
+          <div className="overflow-x-auto p-6">
+            {impact.review_queue.length === 0 ? (
+              <EmptyState
+                title="No profiles need review"
+                text="When founder evaluations need a human check, they will appear here for the programme team."
+              />
+            ) : (
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <td className="px-4 py-4 text-slate-600" colSpan={4}>No profiles currently need human review.</td>
+                    <th className="px-4 py-3">Founder</th>
+                    <th className="px-4 py-3">Decision</th>
+                    <th className="px-4 py-3">Score</th>
+                    <th className="px-4 py-3">Review note</th>
                   </tr>
-                )}
-                {impact.review_queue.map((item) => (
-                  <tr key={item.id} className="bg-white align-top">
-                    <td className="px-4 py-4">
-                      <p className="font-black text-slate-900">{item.startup_name || "Founder profile"}</p>
-                      <p className="text-slate-500">{item.founder_name || `User ${item.user_id}`}</p>
-                    </td>
-                    <td className="px-4 py-4 font-bold">{item.decision || "Pending"}</td>
-                    <td className="px-4 py-4">
-                      <ScoreMeter label="Score" value={item.score ?? 0} />
-                    </td>
-                    <td className="px-4 py-4 text-slate-600">{item.fairness_note || "Check AI decision before programme action."}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {impact.review_queue.map((item) => (
+                    <tr key={item.id} className="bg-white align-top">
+                      <td className="px-4 py-4">
+                        <p className="font-black text-slate-900">{item.startup_name || "Founder profile"}</p>
+                        <p className="text-slate-500">{item.founder_name || `User ${item.user_id}`}</p>
+                      </td>
+                      <td className="px-4 py-4 font-bold">{item.decision || "Pending"}</td>
+                      <td className="px-4 py-4">
+                        <div className="w-44">
+                          <ScoreMeter label="Score" value={item.score ?? 0} />
+                        </div>
+                      </td>
+                      <td className="max-w-md px-4 py-4 leading-6 text-slate-600">
+                        {item.fairness_note || "Check AI decision before programme action."}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
 

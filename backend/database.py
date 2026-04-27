@@ -8,7 +8,12 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./founder_ai.db")
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL is required. Set it to your Supabase Postgres connection string."
+    )
 
 
 def ensure_sslmode(database_url):
