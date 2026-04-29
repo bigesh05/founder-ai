@@ -133,6 +133,8 @@ export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ??
   (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "");
 
+const DEFAULT_TIMEOUT_MS = 45000;
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -141,13 +143,27 @@ export async function apiRequest<T>(
     throw new Error("NEXT_PUBLIC_API_BASE_URL is not configured");
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers ?? {}),
-    },
-  });
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("The backend is waking up. Please try again in a few seconds.");
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeout);
+  }
 
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
@@ -157,6 +173,17 @@ export async function apiRequest<T>(
   }
 
   return data as T;
+}
+
+export async function warmBackend() {
+  if (!API_BASE) return false;
+
+  try {
+    await apiRequest("/health");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function saveUser(user: AuthUser) {
