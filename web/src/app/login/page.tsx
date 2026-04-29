@@ -52,7 +52,7 @@ export default function LoginPage() {
         },
       );
       saveUser(user);
-      router.push("/dashboard");
+      router.push(mode === "signup" && user.role !== "admin" ? "/onboarding" : "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {

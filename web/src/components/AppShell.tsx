@@ -39,7 +39,7 @@ export function AppShell({
           { label: "Dashboard", href: "/dashboard" },
           { label: user.role === "founder" ? "Profile & evaluation" : "Profile", href: "/profile" },
           ...(user.role === "founder" ? [{ label: "Progress updates", href: "/progress" }] : []),
-          { label: "AI mentor", href: "/mentor" },
+          { label: "Alex AI", href: "/mentor" },
           ...(user.role === "founder"
             ? [{ label: "Investor directory", href: "/investors" }]
             : [{ label: "Founder opportunities", href: "/opportunities" }]),

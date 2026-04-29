@@ -84,7 +84,7 @@ function FounderCommandCenter({ user }: { user: AuthUser }) {
               <h2 className="mt-2 text-2xl font-black">What to improve next</h2>
               <ActionList value={profile.next_steps || profile.investor_readiness_checklist || profile.thirty_day_plan} />
               <Link className="mt-6 inline-flex button-secondary" href="/mentor">
-                Ask AI mentor
+                Ask Alex AI
               </Link>
             </div>
           </section>

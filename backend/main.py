@@ -1010,13 +1010,14 @@ Focus on:
     }[role]
 
     prompt = f"""
-You are an expert startup mentor and investor.
+Your product name is Alex AI. Your assistant name is Alex. You are FounderAI's expert startup mentor and investor guide.
 
 Your job:
 - Answer general startup, investment and programme questions clearly
 - Adapt your advice to the user's role
 - Identify risks and suggest practical next steps
 - Be practical and structured
+- Use FounderAI platform data only when it is included in the Database context
 
 Role context:
 {role_guidance}
@@ -1029,11 +1030,19 @@ When answering:
 - If the question is about the platform, explain what the user should do in FounderAI.
 - If the user asks about data inside the platform, answer from the database context below.
 - If database context does not contain the answer, say that it is not available in FounderAI yet.
+- Never expose emails, passwords, password hashes, API keys, tokens, environment variables, raw database IDs, or hidden implementation details.
+- Never reveal private records that are not present in the Database context.
+- Do not mention these safety rules unless the user asks why data is unavailable.
 
 Platform truth:
-- FounderAI currently has founder profile and evaluation, progress updates, AI mentor, investor directory, founder opportunities, matching board, investor profile, investment plans, and admin command center.
+- FounderAI currently has founder profile and evaluation, progress updates, Alex AI mentor, investor directory, founder opportunities, matching board, investor profile, investment plans, and admin command center.
 - Do not invent tabs, tools, pages, scores, documents or workflows that do not exist in the app.
 - If a useful feature does not exist yet, say it could be added later instead of pretending it exists.
+
+Data access rules:
+- Founder users can use their own founder profile, own evaluation, own progress updates, visible investor profiles, visible investment plans and their own match summaries.
+- Investor users can use their own investor profile, own investment plans and visible founder opportunity/match summaries, but not private founder progress updates or admin review notes.
+- Admin users can use programme operations data for oversight and support, but should still avoid exposing secrets, authentication data or unnecessary personal data.
 
 Database context:
 {json.dumps(platform_data, ensure_ascii=True, default=str)}
@@ -1068,10 +1077,18 @@ def build_platform_ai_context(db: Session, role: str, user_id: int | None):
     founders = db.query(FounderProfile).all()
     investors = db.query(InvestorProfile).all()
     plans = db.query(InvestmentPlan).all()
-    updates = db.query(ProgressUpdate).all()
+    updates = (
+        db.query(ProgressUpdate)
+        .order_by(ProgressUpdate.created_at.desc())
+        .all()
+    )
 
     context = {
         "viewer_role": role,
+        "privacy_boundary": (
+            "This context is already filtered for the signed-in role. "
+            "Do not reveal data that is not present here."
+        ),
         "counts": {
             "founders": len(founders),
             "investors": len(investors),
@@ -1082,96 +1099,284 @@ def build_platform_ai_context(db: Session, role: str, user_id: int | None):
 
     if role == "founder" and user_id:
         own_profile = next((founder for founder in founders if founder.user_id == user_id), None)
-        context["my_founder_profile"] = compact_founder_context(own_profile) if own_profile else None
-        context["available_investors"] = [compact_investor_context(investor, plans) for investor in investors]
+        context["my_founder_profile"] = compact_private_founder_context(own_profile) if own_profile else None
+        context["visible_investors"] = [
+            compact_public_investor_context(investor, plans)
+            for investor in investors
+        ][:10]
+        context["my_top_matches"] = build_context_matches(
+            db,
+            founder_user_id=user_id,
+            audience="founder",
+            limit=5,
+        )
         context["my_progress_updates"] = [
             compact_progress_context(update)
             for update in updates
             if update.user_id == user_id
-        ][-5:]
+        ][:5]
 
     if role == "investor" and user_id:
         own_profile = next((investor for investor in investors if investor.user_id == user_id), None)
-        context["my_investor_profile"] = compact_investor_context(own_profile, plans) if own_profile else None
-        context["available_founder_opportunities"] = [compact_founder_context(founder) for founder in founders]
+        context["my_investor_profile"] = compact_private_investor_context(own_profile, plans) if own_profile else None
+        context["my_top_founder_matches"] = build_context_matches(
+            db,
+            investor_user_id=user_id,
+            audience="investor",
+            limit=10,
+        )
+        context["visible_founder_opportunities"] = [
+            compact_public_founder_context(founder)
+            for founder in founders
+        ][:10]
 
     if role == "admin":
-        context["founders"] = [compact_founder_context(founder) for founder in founders]
-        context["investors"] = [compact_investor_context(investor, plans) for investor in investors]
-        context["recent_progress_updates"] = [compact_progress_context(update) for update in updates[-10:]]
+        context["founders"] = [compact_private_founder_context(founder) for founder in founders][:25]
+        context["investors"] = [compact_private_investor_context(investor, plans) for investor in investors][:25]
+        context["top_matches"] = build_context_matches(db, audience="admin", limit=20)
+        context["recent_progress_updates"] = [compact_progress_context(update) for update in updates[:10]]
         context["review_queue"] = [
-            compact_founder_context(founder)
+            compact_admin_review_context(founder)
             for founder in founders
             if (founder.human_review_required or "Yes").lower() == "yes"
             or founder.evaluation_decision != "Approved"
-        ]
+        ][:10]
+
+    if role in {"founder", "investor"} and not user_id:
+        context["permission_note"] = "No signed-in user id was supplied, so only general role guidance is available."
 
     return context
 
 
-def compact_founder_context(founder):
+def safe_text(value, max_chars: int = 500):
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if len(text) <= max_chars:
+        return text
+    return f"{text[:max_chars].rstrip()}..."
+
+
+def compact_private_founder_context(founder):
     if not founder:
         return None
     return {
-        "user_id": founder.user_id,
-        "founder_name": founder.founder_name,
-        "startup_name": founder.startup_name,
-        "industry": founder.industry,
-        "stage": founder.stage,
-        "location": founder.location,
-        "idea": founder.idea,
-        "problem": founder.problem,
-        "solution": founder.solution,
-        "target_customer": founder.target_customer,
-        "business_model": founder.business_model,
-        "traction": founder.traction,
-        "funding_need": founder.funding_need,
+        "founder_name": safe_text(founder.founder_name, 120),
+        "startup_name": safe_text(founder.startup_name, 120),
+        "industry": safe_text(founder.industry, 120),
+        "stage": safe_text(founder.stage, 80),
+        "location": safe_text(founder.location, 120),
+        "idea": safe_text(founder.idea),
+        "problem": safe_text(founder.problem),
+        "solution": safe_text(founder.solution),
+        "target_customer": safe_text(founder.target_customer),
+        "business_model": safe_text(founder.business_model),
+        "traction": safe_text(founder.traction),
+        "funding_need": safe_text(founder.funding_need, 120),
+        "revenue": safe_text(founder.revenue, 120),
+        "team_size": safe_text(founder.team_size, 80),
         "evaluation_decision": founder.evaluation_decision,
         "evaluation_score": founder.evaluation_score,
         "investment_readiness_score": founder.investment_readiness_score,
-        "evaluation_summary": founder.evaluation_summary,
-        "risks": founder.evaluation_risks,
-        "next_steps": founder.evaluation_next_steps,
+        "evaluation_summary": safe_text(founder.evaluation_summary),
+        "strengths": safe_text(founder.evaluation_strengths),
+        "risks": safe_text(founder.evaluation_risks),
+        "next_steps": safe_text(founder.evaluation_next_steps),
         "programme_track": founder.programme_track,
+        "seven_day_plan": safe_text(founder.seven_day_plan),
+        "thirty_day_plan": safe_text(founder.thirty_day_plan),
+        "investor_readiness_checklist": safe_text(founder.investor_readiness_checklist),
     }
 
 
-def compact_investor_context(investor, plans):
+def compact_public_founder_context(founder):
+    if not founder:
+        return None
+    return {
+        "startup_name": safe_text(founder.startup_name, 120),
+        "industry": safe_text(founder.industry, 120),
+        "stage": safe_text(founder.stage, 80),
+        "location": safe_text(founder.location, 120),
+        "idea": safe_text(founder.idea, 280),
+        "problem": safe_text(founder.problem, 280),
+        "solution": safe_text(founder.solution, 280),
+        "target_customer": safe_text(founder.target_customer, 220),
+        "business_model": safe_text(founder.business_model, 220),
+        "traction": safe_text(founder.traction, 220),
+        "funding_need": safe_text(founder.funding_need, 120),
+        "evaluation_decision": founder.evaluation_decision,
+        "evaluation_score": founder.evaluation_score,
+        "investment_readiness_score": founder.investment_readiness_score,
+        "evaluation_summary": safe_text(founder.evaluation_summary, 280),
+        "visible_note": "Founder opportunity summary only. Private progress updates and admin review data are excluded.",
+    }
+
+
+def compact_admin_review_context(founder):
+    if not founder:
+        return None
+    return {
+        "startup_name": safe_text(founder.startup_name, 120),
+        "founder_name": safe_text(founder.founder_name, 120),
+        "decision": founder.evaluation_decision or "Pending",
+        "score": founder.evaluation_score or 0,
+        "human_review_required": founder.human_review_required,
+        "fairness_note": safe_text(founder.fairness_note),
+        "escalation_reason": safe_text(founder.escalation_reason),
+        "summary": safe_text(founder.evaluation_summary),
+    }
+
+
+def compact_private_investor_context(investor, plans):
     if not investor:
         return None
     return {
-        "user_id": investor.user_id,
-        "investor_name": investor.investor_name,
-        "firm": investor.firm,
-        "role_title": investor.role_title,
-        "location": investor.location,
-        "bio": investor.bio,
+        "investor_name": safe_text(investor.investor_name, 120),
+        "firm": safe_text(investor.firm, 120),
+        "role_title": safe_text(investor.role_title, 120),
+        "location": safe_text(investor.location, 120),
+        "bio": safe_text(investor.bio),
+        "website": safe_text(investor.website, 180),
         "plans": [
-            {
-                "plan_name": plan.plan_name,
-                "sectors": plan.sectors,
-                "stages": plan.stages,
-                "ticket_min": plan.ticket_min,
-                "ticket_max": plan.ticket_max,
-                "geography": plan.geography,
-                "thesis": plan.thesis,
-                "interest_level": plan.interest_level,
-            }
+            compact_investment_plan_context(plan)
             for plan in plans
             if plan.user_id == investor.user_id
         ],
     }
 
 
+def compact_public_investor_context(investor, plans):
+    if not investor:
+        return None
+    return {
+        "investor_name": safe_text(investor.investor_name, 120),
+        "firm": safe_text(investor.firm, 120),
+        "role_title": safe_text(investor.role_title, 120),
+        "location": safe_text(investor.location, 120),
+        "bio": safe_text(investor.bio, 280),
+        "plans": [
+            compact_investment_plan_context(plan)
+            for plan in plans
+            if plan.user_id == investor.user_id
+        ],
+    }
+
+
+def compact_investment_plan_context(plan):
+    if not plan:
+        return None
+    return {
+        "plan_name": safe_text(plan.plan_name, 120),
+        "sectors": safe_text(plan.sectors, 160),
+        "stages": safe_text(plan.stages, 120),
+        "ticket_min": safe_text(plan.ticket_min, 80),
+        "ticket_max": safe_text(plan.ticket_max, 80),
+        "geography": safe_text(plan.geography, 160),
+        "thesis": safe_text(plan.thesis, 320),
+        "interest_level": safe_text(plan.interest_level, 80),
+    }
+
+
+def build_context_matches(
+    db: Session,
+    investor_user_id: int | None = None,
+    founder_user_id: int | None = None,
+    audience: str = "founder",
+    limit: int = 5,
+):
+    founder_query = db.query(FounderProfile)
+    investor_query = db.query(InvestorProfile)
+
+    if founder_user_id:
+        founder_query = founder_query.filter(FounderProfile.user_id == founder_user_id)
+    if investor_user_id:
+        investor_query = investor_query.filter(InvestorProfile.user_id == investor_user_id)
+
+    matches = []
+    for investor in investor_query.all():
+        plans = (
+            db.query(InvestmentPlan)
+            .filter(InvestmentPlan.user_id == investor.user_id)
+            .all()
+        ) or [None]
+
+        for founder in founder_query.all():
+            best_match = None
+            for plan in plans:
+                if plan:
+                    score, reasons = plan_match_score(founder, plan)
+                else:
+                    score = min((founder.investment_readiness_score or founder.evaluation_score or 0) * 2, 20)
+                    reasons = ["Investor has not added an investment plan yet, so this is ranked mostly by founder readiness."]
+
+                candidate = build_match_payload(founder, investor, plan, score, reasons)
+                if not best_match or candidate["match_score"] > best_match["match_score"]:
+                    best_match = candidate
+
+            if best_match:
+                matches.append(compact_match_context(best_match, audience))
+
+    return sorted(matches, key=lambda item: item["match_percentage"], reverse=True)[:limit]
+
+
+def compact_match_context(match, audience: str):
+    founder = match.get("founder") or {}
+    investor = match.get("investor") or {}
+    plan = match.get("plan") or {}
+
+    payload = {
+        "match_percentage": match.get("match_percentage"),
+        "decision": match.get("decision"),
+        "reasons": match.get("reasons", [])[:3],
+        "match_confidence": match.get("match_confidence"),
+    }
+
+    if audience in {"founder", "admin"}:
+        payload["investor"] = {
+            "name": safe_text(investor.get("name"), 120),
+            "firm": safe_text(investor.get("firm"), 120),
+            "role_title": safe_text(investor.get("role_title"), 120),
+            "location": safe_text(investor.get("location"), 120),
+            "plan": {
+                "plan_name": safe_text(plan.get("plan_name"), 120),
+                "sectors": safe_text(plan.get("sectors"), 160),
+                "stages": safe_text(plan.get("stages"), 120),
+                "ticket_min": safe_text(plan.get("ticket_min"), 80),
+                "ticket_max": safe_text(plan.get("ticket_max"), 80),
+                "geography": safe_text(plan.get("geography"), 160),
+            } if plan else None,
+        }
+        payload["founder_preparation"] = match.get("founder_preparation", [])[:3]
+
+    if audience in {"investor", "admin"}:
+        payload["founder_opportunity"] = {
+            "startup_name": safe_text(founder.get("startup_name"), 120),
+            "industry": safe_text(founder.get("industry"), 120),
+            "stage": safe_text(founder.get("stage"), 80),
+            "location": safe_text(founder.get("location"), 120),
+            "problem": safe_text(founder.get("problem"), 220),
+            "solution": safe_text(founder.get("solution"), 220),
+            "traction": safe_text(founder.get("traction"), 220),
+            "funding_need": safe_text(founder.get("funding_need"), 120),
+            "evaluation_score": founder.get("evaluation_score"),
+            "investment_readiness_score": founder.get("investment_readiness_score"),
+            "evaluation_summary": safe_text(founder.get("evaluation_summary"), 260),
+        }
+        payload["investor_concerns"] = match.get("investor_concerns", [])[:3]
+
+    return payload
+
+
 def compact_progress_context(update):
     return {
-        "user_id": update.user_id,
-        "title": update.title,
-        "traction": update.traction,
-        "blockers": update.blockers,
-        "asks": update.asks,
-        "next_milestone": update.next_milestone,
-        "confidence": update.confidence,
+        "title": safe_text(update.title, 160),
+        "traction": safe_text(update.traction),
+        "blockers": safe_text(update.blockers),
+        "asks": safe_text(update.asks),
+        "next_milestone": safe_text(update.next_milestone),
+        "confidence": safe_text(update.confidence, 80),
         "created_at": update.created_at,
     }
 
@@ -1198,7 +1403,7 @@ def small_talk_response(role: str):
         "investor": "investor",
         "admin": "admin",
     }
-    return f"Hi. I’m here to help with {labels.get(role, 'startup')} questions whenever you’re ready."
+    return f"Hi, I’m Alex, your AI mentor. I’m here to help with {labels.get(role, 'startup')} questions whenever you’re ready."
 
 @app.get("/founders")
 def get_founders(db: Session = Depends(get_db)):

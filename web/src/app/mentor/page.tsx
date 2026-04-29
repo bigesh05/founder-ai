@@ -30,7 +30,7 @@ function MentorContent({ user }: { user: AuthUser }) {
       id: 1,
       role: "assistant",
       content:
-        "Hi, I’m your AI mentor. Ask me about idea validation, fundraising, pitch strategy, product, customers, or the next step you should take.",
+        "Hi, I’m Alex, your AI mentor. Ask me about idea validation, fundraising, pitch strategy, product, customers, or the next step you should take.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -87,7 +87,7 @@ function MentorContent({ user }: { user: AuthUser }) {
     <div className="flex h-[calc(100vh-4rem)] flex-col">
       <header className="border-b border-slate-200 pb-5">
         <span className="badge">Always-on guidance layer</span>
-        <h1 className="mt-4 text-4xl font-black">AI mentor</h1>
+        <h1 className="mt-4 text-4xl font-black">Alex AI</h1>
         <p className="mt-2 max-w-2xl text-slate-600">
           Ask practical questions about validation, fundraising, operations, platform data or next steps. Answers adapt to your account type.
         </p>
@@ -108,7 +108,7 @@ function MentorContent({ user }: { user: AuthUser }) {
                 }`}
               >
                 <p className="mb-2 text-xs font-bold uppercase opacity-70">
-                  {message.role === "user" ? "You" : "FounderAI mentor"}
+                  {message.role === "user" ? "You" : "Alex AI"}
                 </p>
                 <div className="whitespace-pre-wrap leading-7">{message.content}</div>
               </div>
@@ -118,7 +118,7 @@ function MentorContent({ user }: { user: AuthUser }) {
           {loading && (
             <div className="flex justify-start">
               <div className="max-w-[78%] rounded-2xl border border-slate-200 bg-white px-5 py-4 text-slate-500 shadow-sm">
-                FounderAI mentor is thinking...
+                Alex AI is thinking...
               </div>
             </div>
           )}
