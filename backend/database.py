@@ -142,6 +142,8 @@ class FounderProfile(Base):
     thirty_day_plan = Column(Text)
     investor_readiness_checklist = Column(Text)
     escalation_reason = Column(Text)
+    admin_review_status = Column(String)
+    admin_review_note = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -211,6 +213,19 @@ class SavedMatch(Base):
     founder_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
     investor_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
     plan_id = Column(Integer, ForeignKey("investment_plans.id"), nullable=True, index=True)
+    status = Column(String, default="Saved")
+    notes = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    role = Column(String, nullable=False)
+    content = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -253,6 +268,8 @@ def ensure_schema_updates():
         "thirty_day_plan": "TEXT",
         "investor_readiness_checklist": "TEXT",
         "escalation_reason": "TEXT",
+        "admin_review_status": "VARCHAR",
+        "admin_review_note": "TEXT",
     }
 
     with engine.begin() as connection:
@@ -261,3 +278,19 @@ def ensure_schema_updates():
                 connection.execute(
                     text(f"ALTER TABLE founder_profiles ADD COLUMN {column_name} {column_type}")
                 )
+
+    if "saved_matches" in inspector.get_table_names():
+        existing_saved_match_columns = {
+            column["name"] for column in inspector.get_columns("saved_matches")
+        }
+        saved_match_columns = {
+            "status": "VARCHAR",
+            "notes": "TEXT",
+            "updated_at": "TIMESTAMP WITH TIME ZONE",
+        }
+        with engine.begin() as connection:
+            for column_name, column_type in saved_match_columns.items():
+                if column_name not in existing_saved_match_columns:
+                    connection.execute(
+                        text(f"ALTER TABLE saved_matches ADD COLUMN {column_name} {column_type}")
+                    )

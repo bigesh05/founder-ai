@@ -105,6 +105,14 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
     }
   }
 
+  async function updateSavedMatch(savedMatch: SavedMatch, changes: Pick<SavedMatch, "status" | "notes">) {
+    const result = await apiRequest<{ saved_match: SavedMatch }>(`/users/${user.id}/saved-matches/${savedMatch.id}`, {
+      method: "PUT",
+      body: JSON.stringify(changes),
+    });
+    setSavedMatches((current) => current.map((item) => (item.id === savedMatch.id ? result.saved_match : item)));
+  }
+
   return (
     <div>
       <PageHeader
@@ -153,7 +161,10 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
 
         {filteredRows.map(({ founder, match }, index) => (
           <article key={matchKey(founder, match, index)} className="panel overflow-hidden">
-            <div className="grid gap-0 xl:grid-cols-[0.9fr_1.1fr_0.9fr]">
+            {(() => {
+              const savedMatch = match ? savedByKey.get(matchKeyFromMatch(match)) : undefined;
+              return (
+            <div className={`grid gap-0 ${user.role === "admin" ? "xl:grid-cols-[0.9fr_1.1fr_0.9fr]" : "xl:grid-cols-[0.95fr_1.05fr]"}`}>
               <section className="border-b border-slate-200 p-6 xl:border-b-0 xl:border-r">
                 <p className="text-sm font-bold uppercase text-slate-400">Founder signal</p>
                 <h2 className="mt-2 text-2xl font-black">{founder.startup_name || founder.idea || "Founder profile"}</h2>
@@ -191,24 +202,56 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
                   <Detail label="Investor concerns" value={match?.investor_concerns?.join("\n")} />
                   <Detail label="Intro angle" value={match?.intro_angle} />
                 </div>
+                {savedMatch && (
+                  <div className="mt-5 rounded-lg border border-emerald-100 bg-white p-4">
+                    <p className="text-sm font-black text-emerald-800">Shortlist workflow</p>
+                    <div className="mt-3 grid gap-3 md:grid-cols-[180px_1fr]">
+                      <label>
+                        <span className="label">Status</span>
+                        <select
+                          value={savedMatch.status || "Saved"}
+                          onChange={(event) => void updateSavedMatch(savedMatch, { status: event.target.value })}
+                          className="field"
+                        >
+                          {["Saved", "Reviewing", "Contacted", "Due diligence", "Not a fit"].map((status) => (
+                            <option key={status}>{status}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span className="label">Notes</span>
+                        <textarea
+                          defaultValue={savedMatch.notes || ""}
+                          onBlur={(event) => void updateSavedMatch(savedMatch, { notes: event.target.value })}
+                          className="field min-h-20"
+                          placeholder="Add your private shortlist note..."
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
               </section>
 
-              <section className="p-6">
-                <p className="text-sm font-bold uppercase text-slate-400">Investor signal</p>
-                <h3 className="mt-2 text-2xl font-black">
-                  {match?.investor?.firm || match?.investor?.name || "Investor profile"}
-                </h3>
-                <p className="mt-2 leading-7 text-slate-600">{match?.investor?.bio || "No investor bio saved yet."}</p>
-                <div className="mt-5 grid gap-3">
-                  <Snapshot label="Investor" value={match?.investor?.name} />
-                  <Snapshot label="Role / location" value={`${match?.investor?.role_title || "-"} · ${match?.investor?.location || "-"}`} />
-                  <Snapshot label="Plan" value={match?.plan?.plan_name || "No plan added"} />
-                  <Snapshot label="Thesis" value={match?.plan?.thesis || "No thesis saved"} />
-                  <Snapshot label="Focus" value={`${match?.plan?.sectors || "-"} · ${match?.plan?.stages || "-"}`} />
-                  <Snapshot label="Ticket / geography" value={`${match?.plan?.ticket_min || "-"} to ${match?.plan?.ticket_max || "-"} · ${match?.plan?.geography || "-"}`} />
-                </div>
-              </section>
+              {user.role === "admin" && (
+                <section className="p-6">
+                  <p className="text-sm font-bold uppercase text-slate-400">Investor signal</p>
+                  <h3 className="mt-2 text-2xl font-black">
+                    {match?.investor?.firm || match?.investor?.name || "Investor profile"}
+                  </h3>
+                  <p className="mt-2 leading-7 text-slate-600">{match?.investor?.bio || "No investor bio saved yet."}</p>
+                  <div className="mt-5 grid gap-3">
+                    <Snapshot label="Investor" value={match?.investor?.name} />
+                    <Snapshot label="Role / location" value={`${match?.investor?.role_title || "-"} · ${match?.investor?.location || "-"}`} />
+                    <Snapshot label="Plan" value={match?.plan?.plan_name || "No plan added"} />
+                    <Snapshot label="Thesis" value={match?.plan?.thesis || "No thesis saved"} />
+                    <Snapshot label="Focus" value={`${match?.plan?.sectors || "-"} · ${match?.plan?.stages || "-"}`} />
+                    <Snapshot label="Ticket / geography" value={`${match?.plan?.ticket_min || "-"} to ${match?.plan?.ticket_max || "-"} · ${match?.plan?.geography || "-"}`} />
+                  </div>
+                </section>
+              )}
             </div>
+              );
+            })()}
           </article>
         ))}
       </div>

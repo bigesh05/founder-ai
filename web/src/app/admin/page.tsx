@@ -20,7 +20,7 @@ function AdminContent() {
   const [matches, setMatches] = useState<FounderInvestorMatch[]>([]);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  function loadAdminData() {
     Promise.all([
       apiRequest<AdminImpact>("/admin/impact"),
       apiRequest<Founder[]>("/founders"),
@@ -34,7 +34,23 @@ function AdminContent() {
         setMatches(matchData.matches ?? []);
       })
       .catch((err) => setError(err.message));
+  }
+
+  useEffect(() => {
+    loadAdminData();
   }, []);
+
+  async function reviewFounder(userId: number, status: string, decision: string) {
+    await apiRequest(`/admin/founders/${userId}/review`, {
+      method: "PUT",
+      body: JSON.stringify({
+        admin_review_status: status,
+        evaluation_decision: decision,
+        admin_review_note: status === "Cleared" ? "Admin reviewed and cleared for programme follow-up." : "Admin marked for closer review.",
+      }),
+    });
+    loadAdminData();
+  }
 
   const dataHealth = useMemo(() => {
     if (!founders.length) return 0;
@@ -113,6 +129,7 @@ function AdminContent() {
                     <th className="px-4 py-3">Decision</th>
                     <th className="px-4 py-3">Score</th>
                     <th className="px-4 py-3">Review note</th>
+                    <th className="px-4 py-3">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -130,6 +147,16 @@ function AdminContent() {
                       </td>
                       <td className="max-w-md px-4 py-4 leading-6 text-slate-600">
                         {item.fairness_note || "Check AI decision before programme action."}
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="flex flex-col gap-2">
+                          <button onClick={() => void reviewFounder(item.user_id, "Cleared", "Approved")} className="button-secondary px-3 py-2 text-xs">
+                            Clear
+                          </button>
+                          <button onClick={() => void reviewFounder(item.user_id, "Monitor", "Needs Improvement")} className="button-secondary px-3 py-2 text-xs">
+                            Monitor
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

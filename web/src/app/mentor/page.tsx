@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { RequireUser } from "@/components/RequireUser";
-import { apiRequest, type AuthUser } from "@/lib/api";
+import { apiRequest, type AuthUser, type ChatHistoryMessage } from "@/lib/api";
 
 type ChatMessage = {
   id: number;
@@ -37,6 +37,22 @@ function MentorContent({ user }: { user: AuthUser }) {
   const [loading, setLoading] = useState(false);
   const nextId = useRef(2);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    apiRequest<{ messages: ChatHistoryMessage[] }>(`/users/${user.id}/chat-history`)
+      .then((data) => {
+        if (!data.messages?.length) return;
+        setMessages(
+          data.messages.map((message) => ({
+            id: message.id,
+            role: message.role,
+            content: message.content,
+          })),
+        );
+        nextId.current = Math.max(...data.messages.map((message) => message.id)) + 1;
+      })
+      .catch(() => undefined);
+  }, [user.id]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -88,14 +104,34 @@ function MentorContent({ user }: { user: AuthUser }) {
     void sendMessage(input);
   }
 
+  async function clearHistory() {
+    await apiRequest(`/users/${user.id}/chat-history`, { method: "DELETE" });
+    setMessages([
+      {
+        id: 1,
+        role: "assistant",
+        content:
+          "Hi, I’m Alex, your AI mentor. Ask me about idea validation, fundraising, pitch strategy, product, customers, or the next step you should take.",
+      },
+    ]);
+    nextId.current = 2;
+  }
+
   return (
     <div className="flex h-[calc(100vh-4rem)] flex-col">
       <header className="border-b border-slate-200 pb-5">
-        <span className="badge">Always-on guidance layer</span>
-        <h1 className="mt-4 text-4xl font-black">Alex AI</h1>
-        <p className="mt-2 max-w-2xl text-slate-600">
-          Ask practical questions about validation, fundraising, operations, platform data or next steps. Answers adapt to your account type.
-        </p>
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
+          <div>
+            <span className="badge">Always-on guidance layer</span>
+            <h1 className="mt-4 text-4xl font-black">Alex AI</h1>
+            <p className="mt-2 max-w-2xl text-slate-600">
+              Ask practical questions about validation, fundraising, operations, platform data or next steps. Answers adapt to your account type.
+            </p>
+          </div>
+          <button onClick={() => void clearHistory()} className="button-secondary">
+            Clear chat
+          </button>
+        </div>
       </header>
 
       <section className="flex-1 overflow-y-auto py-6">

@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { RequireUser } from "@/components/RequireUser";
-import { apiRequest, type AuthUser, type ProgressUpdate } from "@/lib/api";
+import { apiRequest, type AuthUser, type ProgressMetrics, type ProgressUpdate } from "@/lib/api";
 
 export default function ProgressPage() {
   return (
@@ -14,13 +14,21 @@ export default function ProgressPage() {
 
 function ProgressContent({ user }: { user: AuthUser }) {
   const [updates, setUpdates] = useState<ProgressUpdate[]>([]);
+  const [metrics, setMetrics] = useState<ProgressMetrics | null>(null);
   const [editingUpdate, setEditingUpdate] = useState<ProgressUpdate | null>(null);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
-    const data = await apiRequest<{ updates: ProgressUpdate[] }>(`/users/${user.id}/progress-updates`);
-    setUpdates(data.updates);
+    const timelineData = await apiRequest<{ updates: ProgressUpdate[] }>(`/users/${user.id}/progress-updates`);
+    setUpdates(timelineData.updates);
+
+    try {
+      const summaryData = await apiRequest<{ metrics: ProgressMetrics }>(`/users/${user.id}/progress-summary`);
+      setMetrics(summaryData.metrics);
+    } catch {
+      setMetrics(buildLocalMetrics(timelineData.updates));
+    }
   }, [user.id]);
 
   useEffect(() => {
@@ -58,6 +66,13 @@ function ProgressContent({ user }: { user: AuthUser }) {
       </p>
 
       {message && <p className="mt-6 rounded-lg bg-teal-50 p-3 text-teal-800">{message}</p>}
+
+      <section className="mt-8 grid gap-4 md:grid-cols-4">
+        <Metric label="Updates" value={metrics?.total_updates ?? updates.length} />
+        <Metric label="Traction logs" value={metrics?.traction_updates ?? 0} />
+        <Metric label="Open blockers" value={metrics?.blockers_open ?? 0} />
+        <Metric label="Confidence" value={`${metrics?.confidence_score ?? 0}%`} accent />
+      </section>
 
       <div className="mt-8 flex justify-end">
         {!showForm && (
@@ -126,6 +141,33 @@ function ProgressContent({ user }: { user: AuthUser }) {
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+function buildLocalMetrics(updates: ProgressUpdate[]): ProgressMetrics {
+  const confidenceValues: Record<string, number> = { low: 1, medium: 2, high: 3 };
+  const total = updates.length;
+  const confidenceTotal = updates.reduce(
+    (sum, update) => sum + (confidenceValues[(update.confidence || "").toLowerCase()] ?? 0),
+    0,
+  );
+
+  return {
+    total_updates: total,
+    traction_updates: updates.filter((update) => update.traction).length,
+    blockers_open: updates.filter((update) => update.blockers).length,
+    asks_open: updates.filter((update) => update.asks).length,
+    confidence_score: total ? Math.round((confidenceTotal / (total * 3)) * 100) : 0,
+    latest_update: updates[0] ?? null,
+  };
+}
+
+function Metric({ label, value, accent = false }: { label: string; value: string | number; accent?: boolean }) {
+  return (
+    <div className={`rounded-lg border p-4 ${accent ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white"}`}>
+      <p className="text-sm font-bold text-slate-500">{label}</p>
+      <p className="mt-1 text-3xl font-black text-slate-950">{value}</p>
     </div>
   );
 }

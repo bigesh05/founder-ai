@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import requests
@@ -6,6 +6,8 @@ import os
 import hashlib
 import hmac
 import secrets
+import base64
+import time
 from dotenv import load_dotenv
 from backend.database import Base, engine, ensure_schema_updates
 from backend.database import SessionLocal
@@ -13,7 +15,7 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 from backend.database import Founder
 import re
-from backend.database import AppUser, FounderProfile, InvestmentPlan, Investor, InvestorProfile, ProgressUpdate, SavedMatch
+from backend.database import AppUser, ChatMessage, FounderProfile, InvestmentPlan, Investor, InvestorProfile, ProgressUpdate, SavedMatch
 import json
 
 load_dotenv()
@@ -32,6 +34,8 @@ ALLOWED_ORIGINS = [
 ]
 ALLOW_ADMIN_SIGNUP = os.getenv("ALLOW_ADMIN_SIGNUP", "false").lower() == "true"
 ENABLE_PROTOTYPE_ENDPOINTS = os.getenv("ENABLE_PROTOTYPE_ENDPOINTS", "false").lower() == "true"
+AUTH_SECRET = os.getenv("AUTH_SECRET", "founder-ai-development-auth-secret")
+AUTH_TOKEN_TTL_SECONDS = int(os.getenv("AUTH_TOKEN_TTL_SECONDS", str(60 * 60 * 24 * 7)))
 headers = {
     "Authorization": f"Bearer {HF_TOKEN}",
     "Content-Type": "application/json"
@@ -109,6 +113,19 @@ class SavedMatchRequest(BaseModel):
     founder_user_id: int
     investor_user_id: int
     plan_id: int | None = None
+    status: str | None = None
+    notes: str | None = None
+
+
+class SavedMatchUpdateRequest(BaseModel):
+    status: str | None = None
+    notes: str | None = None
+
+
+class AdminFounderReviewRequest(BaseModel):
+    admin_review_status: str | None = None
+    admin_review_note: str | None = None
+    evaluation_decision: str | None = None
 
 
 VALID_ROLES = {"founder", "investor", "admin"}
@@ -146,6 +163,44 @@ def user_payload(user):
         "full_name": user.full_name,
         "role": user.role,
     }
+
+
+def auth_payload(user):
+    return {**user_payload(user), "token": create_auth_token(user)}
+
+
+def create_auth_token(user):
+    payload = {
+        "sub": user.id,
+        "role": user.role,
+        "exp": int(time.time()) + AUTH_TOKEN_TTL_SECONDS,
+    }
+    payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    payload_part = base64.urlsafe_b64encode(payload_bytes).decode("utf-8").rstrip("=")
+    signature = hmac.new(AUTH_SECRET.encode("utf-8"), payload_part.encode("utf-8"), hashlib.sha256).digest()
+    signature_part = base64.urlsafe_b64encode(signature).decode("utf-8").rstrip("=")
+    return f"{payload_part}.{signature_part}"
+
+
+def decode_auth_token(token):
+    try:
+        payload_part, signature_part = token.split(".", 1)
+        expected_signature = hmac.new(
+            AUTH_SECRET.encode("utf-8"),
+            payload_part.encode("utf-8"),
+            hashlib.sha256,
+        ).digest()
+        actual_signature = base64.urlsafe_b64decode(signature_part + "=" * (-len(signature_part) % 4))
+        if not hmac.compare_digest(actual_signature, expected_signature):
+            raise ValueError("Invalid signature")
+
+        payload_bytes = base64.urlsafe_b64decode(payload_part + "=" * (-len(payload_part) % 4))
+        payload = json.loads(payload_bytes.decode("utf-8"))
+        if int(payload.get("exp", 0)) < int(time.time()):
+            raise ValueError("Token expired")
+        return payload
+    except (ValueError, json.JSONDecodeError, TypeError):
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
 
 
 def model_payload(model, fields):
@@ -195,8 +250,43 @@ def founder_profile_payload(profile):
             "thirty_day_plan",
             "investor_readiness_checklist",
             "escalation_reason",
+            "admin_review_status",
+            "admin_review_note",
         ],
     )
+
+
+def founder_public_payload(profile):
+    payload = model_payload(
+        profile,
+        [
+            "user_id",
+            "founder_name",
+            "startup_name",
+            "industry",
+            "stage",
+            "idea",
+            "problem",
+            "solution",
+            "target_customer",
+            "business_model",
+            "traction",
+            "location",
+            "funding_need",
+            "website",
+            "evaluation_score",
+            "investment_readiness_score",
+            "evaluation_summary",
+        ],
+    )
+    payload.update(
+        {
+            "decision": profile.evaluation_decision or "Pending",
+            "score_value": profile.evaluation_score or 0,
+            "summary": profile.evaluation_summary,
+        }
+    )
+    return payload
 
 
 def investment_plan_payload(plan):
@@ -214,6 +304,40 @@ def investment_plan_payload(plan):
             "interest_level",
         ],
     )
+
+
+def investment_plan_public_payload(plan):
+    return model_payload(
+        plan,
+        [
+            "plan_name",
+            "sectors",
+            "stages",
+            "ticket_min",
+            "ticket_max",
+            "geography",
+            "thesis",
+            "interest_level",
+        ],
+    )
+
+
+def investor_public_payload(profile, plans):
+    primary_plan = plans[0] if plans else None
+    return {
+        "id": profile.id,
+        "user_id": profile.user_id,
+        "name": profile.investor_name,
+        "firm": profile.firm,
+        "role_title": profile.role_title,
+        "location": profile.location,
+        "bio": profile.bio,
+        "website": profile.website,
+        "sector": primary_plan.sectors if primary_plan else "",
+        "stage": primary_plan.stages if primary_plan else "",
+        "interest": primary_plan.interest_level if primary_plan else "",
+        "plans": [investment_plan_public_payload(plan) for plan in plans],
+    }
 
 
 def progress_update_payload(update):
@@ -655,6 +779,16 @@ def build_match_payload(founder, investor, plan, score, reasons):
     }
 
 
+def match_payload_for_role(match, current_user_role, founder, investor, plans):
+    if current_user_role == "admin":
+        return match
+
+    match = {**match}
+    match["founder"] = founder_public_payload(founder)
+    match["investor"] = investor_public_payload(investor, plans)
+    return match
+
+
 def build_match_categories(founder, plan, reasons):
     if not plan:
         readiness = founder.investment_readiness_score or founder.evaluation_score or 0
@@ -768,6 +902,32 @@ def get_db():
         db.close()
 
 
+def get_current_user(
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    token = authorization.split(" ", 1)[1].strip()
+    payload = decode_auth_token(token)
+    user = db.query(AppUser).filter(AppUser.id == payload.get("sub")).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="User session no longer exists")
+    return user
+
+
+def require_self_or_admin(user_id: int, current_user):
+    if current_user.role == "admin" or current_user.id == user_id:
+        return
+    raise HTTPException(status_code=403, detail="You do not have access to this record")
+
+
+def require_roles(current_user, roles):
+    if current_user.role not in roles:
+        raise HTTPException(status_code=403, detail="You do not have permission to use this feature")
+
+
 Base.metadata.create_all(bind=engine)
 ensure_schema_updates()
 app = FastAPI()
@@ -845,7 +1005,7 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
 
-    return user_payload(user)
+    return auth_payload(user)
 
 
 @app.post("/auth/login")
@@ -856,11 +1016,16 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    return user_payload(user)
+    return auth_payload(user)
 
 
 @app.get("/users/{user_id}/founder-profile")
-def get_founder_profile(user_id: int, db: Session = Depends(get_db)):
+def get_founder_profile(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
     get_user_or_404(user_id, db)
     profile = db.query(FounderProfile).filter(FounderProfile.user_id == user_id).first()
     if not profile:
@@ -873,8 +1038,11 @@ def get_founder_profile(user_id: int, db: Session = Depends(get_db)):
 def save_founder_profile(
     user_id: int,
     payload: FounderProfileRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
 ):
+    require_self_or_admin(user_id, current_user)
+    require_roles(current_user, {"founder", "admin"})
     get_user_or_404(user_id, db)
     profile = db.query(FounderProfile).filter(FounderProfile.user_id == user_id).first()
     data = payload.model_dump()
@@ -920,7 +1088,12 @@ def save_founder_profile(
 
 
 @app.get("/users/{user_id}/investor-profile")
-def get_investor_profile(user_id: int, db: Session = Depends(get_db)):
+def get_investor_profile(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
     get_user_or_404(user_id, db)
     profile = db.query(InvestorProfile).filter(InvestorProfile.user_id == user_id).first()
     plans = db.query(InvestmentPlan).filter(InvestmentPlan.user_id == user_id).all()
@@ -946,8 +1119,11 @@ def get_investor_profile(user_id: int, db: Session = Depends(get_db)):
 def save_investor_profile(
     user_id: int,
     payload: InvestorProfileRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
 ):
+    require_self_or_admin(user_id, current_user)
+    require_roles(current_user, {"investor", "admin"})
     get_user_or_404(user_id, db)
     profile = db.query(InvestorProfile).filter(InvestorProfile.user_id == user_id).first()
     data = payload.model_dump()
@@ -982,8 +1158,11 @@ def save_investor_profile(
 def create_investment_plan(
     user_id: int,
     payload: InvestmentPlanRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
 ):
+    require_self_or_admin(user_id, current_user)
+    require_roles(current_user, {"investor", "admin"})
     get_user_or_404(user_id, db)
     plan = InvestmentPlan(user_id=user_id, **payload.model_dump())
     db.add(plan)
@@ -1080,21 +1259,57 @@ def chat(
     role: str | None = None,
     user_id: int | None = None,
     db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
 ):
-    return mentor_response(user_input, role, user_id, db)
+    return mentor_response(user_input, current_user.role, current_user.id, db)
+
+
+@app.get("/users/{user_id}/chat-history")
+def get_chat_history(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
+    messages = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.user_id == user_id)
+        .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+        .limit(100)
+        .all()
+    )
+    return {"messages": [chat_message_payload(message) for message in messages]}
+
+
+@app.delete("/users/{user_id}/chat-history")
+def clear_chat_history(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
+    db.query(ChatMessage).filter(ChatMessage.user_id == user_id).delete()
+    db.commit()
+    return {"deleted": True}
 
 
 @app.post("/chat")
-def chat_post(payload: ChatRequest, db: Session = Depends(get_db)):
-    return mentor_response(payload.user_input, payload.role, payload.user_id, db)
+def chat_post(
+    payload: ChatRequest,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    return mentor_response(payload.user_input, current_user.role, current_user.id, db)
 
 
 def mentor_response(user_input: str, role: str | None = None, user_id: int | None = None, db: Session | None = None):
     role = role if role in VALID_ROLES else "founder"
     cleaned_input = user_input.strip()
     if is_small_talk(cleaned_input):
+        response = small_talk_response(role)
+        save_chat_exchange(db, user_id, cleaned_input, response)
         return {
-            "response": small_talk_response(role)
+            "response": response
         }
     platform_data = build_platform_ai_context(db, role, user_id) if db else {}
 
@@ -1184,9 +1399,18 @@ Answer:
             "raw": result
         }
 
+    save_chat_exchange(db, user_id, cleaned_input, ai_response)
     return {
         "response": ai_response
     }
+
+
+def save_chat_exchange(db: Session | None, user_id: int | None, question: str, answer: str):
+    if not db or not user_id or not question or not answer:
+        return
+    db.add(ChatMessage(user_id=user_id, role="user", content=question))
+    db.add(ChatMessage(user_id=user_id, role="assistant", content=answer))
+    db.commit()
 
 
 def build_platform_ai_context(db: Session, role: str, user_id: int | None):
@@ -1497,6 +1721,31 @@ def compact_progress_context(update):
     }
 
 
+def progress_metrics(updates):
+    total = len(updates)
+    confidence_values = {"low": 1, "medium": 2, "high": 3}
+    confidence_score = 0
+    if total:
+        raw = [
+            confidence_values.get((update.confidence or "").strip().lower(), 0)
+            for update in updates
+        ]
+        confidence_score = round((sum(raw) / (total * 3)) * 100)
+
+    traction_updates = sum(1 for update in updates if update.traction)
+    blockers_open = sum(1 for update in updates if update.blockers)
+    asks_open = sum(1 for update in updates if update.asks)
+
+    return {
+        "total_updates": total,
+        "traction_updates": traction_updates,
+        "blockers_open": blockers_open,
+        "asks_open": asks_open,
+        "confidence_score": confidence_score,
+        "latest_update": progress_update_payload(updates[0]) if updates else None,
+    }
+
+
 def saved_match_payload(saved_match):
     return {
         "id": saved_match.id,
@@ -1504,7 +1753,20 @@ def saved_match_payload(saved_match):
         "founder_user_id": saved_match.founder_user_id,
         "investor_user_id": saved_match.investor_user_id,
         "plan_id": saved_match.plan_id,
+        "status": saved_match.status or "Saved",
+        "notes": saved_match.notes,
         "created_at": saved_match.created_at,
+        "updated_at": saved_match.updated_at,
+    }
+
+
+def chat_message_payload(message):
+    return {
+        "id": message.id,
+        "user_id": message.user_id,
+        "role": message.role,
+        "content": message.content,
+        "created_at": message.created_at,
     }
 
 
@@ -1533,31 +1795,40 @@ def small_talk_response(role: str):
     return f"Hi, I’m Alex, your AI mentor. I’m here to help with {labels.get(role, 'startup')} questions whenever you’re ready."
 
 @app.get("/founders")
-def get_founders(db: Session = Depends(get_db)):
+def get_founders(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"investor", "admin"})
 
     profiles = db.query(FounderProfile).all()
 
     founders = []
     for profile in profiles:
-        payload = founder_profile_payload(profile)
-        payload.update(
-            {
-            "id": profile.id,
-            "user_id": profile.user_id,
-            "score": profile.evaluation_result,
-            "decision": profile.evaluation_decision or "Pending",
-            "score_value": profile.evaluation_score or 0,
-            "summary": profile.evaluation_summary,
-            "strengths": profile.evaluation_strengths,
-            "risks": profile.evaluation_risks,
-            "next_steps": profile.evaluation_next_steps,
-            }
-        )
+        if current_user.role == "admin":
+            payload = founder_profile_payload(profile)
+            payload.update(
+                {
+                    "score": profile.evaluation_result,
+                    "decision": profile.evaluation_decision or "Pending",
+                    "score_value": profile.evaluation_score or 0,
+                    "summary": profile.evaluation_summary,
+                    "strengths": profile.evaluation_strengths,
+                    "risks": profile.evaluation_risks,
+                    "next_steps": profile.evaluation_next_steps,
+                }
+            )
+        else:
+            payload = founder_public_payload(profile)
         founders.append(payload)
 
     return founders
 @app.get("/investors")
-def get_investors(db: Session = Depends(get_db)):
+def get_investors(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "admin"})
 
     profiles = db.query(InvestorProfile).all()
 
@@ -1569,43 +1840,18 @@ def get_investors(db: Session = Depends(get_db)):
             .filter(InvestmentPlan.user_id == profile.user_id)
             .all()
         )
-        primary_plan = plans[0] if plans else None
-
-        investors.append(
-            {
-                "id": profile.id,
-                "user_id": profile.user_id,
-                "name": profile.investor_name,
-                "firm": profile.firm,
-                "role_title": profile.role_title,
-                "location": profile.location,
-                "bio": profile.bio,
-                "website": profile.website,
-                "sector": primary_plan.sectors if primary_plan else "",
-                "stage": primary_plan.stages if primary_plan else "",
-                "interest": primary_plan.interest_level if primary_plan else "",
-                "plans": [
-                    {
-                        "id": plan.id,
-                        "plan_name": plan.plan_name,
-                        "sectors": plan.sectors,
-                        "stages": plan.stages,
-                        "ticket_min": plan.ticket_min,
-                        "ticket_max": plan.ticket_max,
-                        "geography": plan.geography,
-                        "thesis": plan.thesis,
-                        "interest_level": plan.interest_level,
-                    }
-                    for plan in plans
-                ],
-            }
-        )
+        investors.append(investor_public_payload(profile, plans))
 
     return investors
 
 
 @app.get("/users/{user_id}/progress-updates")
-def get_progress_updates(user_id: int, db: Session = Depends(get_db)):
+def get_progress_updates(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
     get_user_or_404(user_id, db)
     updates = (
         db.query(ProgressUpdate)
@@ -1616,12 +1862,32 @@ def get_progress_updates(user_id: int, db: Session = Depends(get_db)):
     return {"updates": [progress_update_payload(update) for update in updates]}
 
 
+@app.get("/users/{user_id}/progress-summary")
+def get_progress_summary(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
+    get_user_or_404(user_id, db)
+    updates = (
+        db.query(ProgressUpdate)
+        .filter(ProgressUpdate.user_id == user_id)
+        .order_by(ProgressUpdate.created_at.desc())
+        .all()
+    )
+    return {"metrics": progress_metrics(updates)}
+
+
 @app.post("/users/{user_id}/progress-updates")
 def create_progress_update(
     user_id: int,
     payload: ProgressUpdateRequest,
     db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
 ):
+    require_self_or_admin(user_id, current_user)
+    require_roles(current_user, {"founder", "admin"})
     get_user_or_404(user_id, db)
     update = ProgressUpdate(user_id=user_id, **payload.model_dump())
     db.add(update)
@@ -1636,7 +1902,10 @@ def update_progress_update(
     update_id: int,
     payload: ProgressUpdateRequest,
     db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
 ):
+    require_self_or_admin(user_id, current_user)
+    require_roles(current_user, {"founder", "admin"})
     get_user_or_404(user_id, db)
     update = (
         db.query(ProgressUpdate)
@@ -1655,12 +1924,31 @@ def update_progress_update(
 
 
 @app.get("/matches")
-def get_matches(user_id: int | None = None, db: Session = Depends(get_db)):
-    founders = db.query(FounderProfile).all()
+def get_matches(
+    user_id: int | None = None,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    founder_query = db.query(FounderProfile)
     investor_query = db.query(InvestorProfile)
-    if user_id:
+
+    if current_user.role == "founder":
+        founder_query = founder_query.filter(FounderProfile.user_id == current_user.id)
+    elif current_user.role == "investor":
+        if user_id and user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="You can only view your own matches")
+        investor_query = investor_query.filter(InvestorProfile.user_id == current_user.id)
+    elif current_user.role == "admin":
+        if user_id:
+            get_user_or_404(user_id, db)
+            investor_query = investor_query.filter(InvestorProfile.user_id == user_id)
+    else:
+        raise HTTPException(status_code=403, detail="You do not have permission to view matches")
+
+    if user_id and current_user.role not in {"investor", "admin"}:
         get_user_or_404(user_id, db)
-        investor_query = investor_query.filter(InvestorProfile.user_id == user_id)
+
+    founders = founder_query.all()
     investors = investor_query.all()
 
     matches = []
@@ -1687,14 +1975,19 @@ def get_matches(user_id: int | None = None, db: Session = Depends(get_db)):
                     best_match = candidate
 
             if best_match:
-                matches.append(best_match)
+                matches.append(match_payload_for_role(best_match, current_user.role, founder, investor, plans))
 
     matches = sorted(matches, key=lambda item: item["match_score"], reverse=True)
     return {"total_matches": len(matches), "matches": matches}
 
 
 @app.get("/users/{user_id}/saved-matches")
-def get_saved_matches(user_id: int, db: Session = Depends(get_db)):
+def get_saved_matches(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
     get_user_or_404(user_id, db)
     saved_matches = (
         db.query(SavedMatch)
@@ -1706,7 +1999,13 @@ def get_saved_matches(user_id: int, db: Session = Depends(get_db)):
 
 
 @app.post("/users/{user_id}/saved-matches")
-def save_match(user_id: int, payload: SavedMatchRequest, db: Session = Depends(get_db)):
+def save_match(
+    user_id: int,
+    payload: SavedMatchRequest,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
     get_user_or_404(user_id, db)
     founder = db.query(FounderProfile).filter(FounderProfile.user_id == payload.founder_user_id).first()
     investor = db.query(InvestorProfile).filter(InvestorProfile.user_id == payload.investor_user_id).first()
@@ -1733,7 +2032,14 @@ def save_match(user_id: int, payload: SavedMatchRequest, db: Session = Depends(g
         .first()
     )
     if not saved_match:
-        saved_match = SavedMatch(user_id=user_id, **payload.model_dump())
+        saved_match = SavedMatch(
+            user_id=user_id,
+            founder_user_id=payload.founder_user_id,
+            investor_user_id=payload.investor_user_id,
+            plan_id=payload.plan_id,
+            status=payload.status or "Saved",
+            notes=payload.notes,
+        )
         db.add(saved_match)
         db.commit()
         db.refresh(saved_match)
@@ -1741,8 +2047,41 @@ def save_match(user_id: int, payload: SavedMatchRequest, db: Session = Depends(g
     return {"saved_match": saved_match_payload(saved_match)}
 
 
+@app.put("/users/{user_id}/saved-matches/{saved_match_id}")
+def update_saved_match(
+    user_id: int,
+    saved_match_id: int,
+    payload: SavedMatchUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
+    saved_match = (
+        db.query(SavedMatch)
+        .filter(SavedMatch.user_id == user_id, SavedMatch.id == saved_match_id)
+        .first()
+    )
+    if not saved_match:
+        raise HTTPException(status_code=404, detail="Saved match not found")
+
+    if payload.status is not None:
+        saved_match.status = payload.status
+    if payload.notes is not None:
+        saved_match.notes = payload.notes
+
+    db.commit()
+    db.refresh(saved_match)
+    return {"saved_match": saved_match_payload(saved_match)}
+
+
 @app.delete("/users/{user_id}/saved-matches/{saved_match_id}")
-def delete_saved_match(user_id: int, saved_match_id: int, db: Session = Depends(get_db)):
+def delete_saved_match(
+    user_id: int,
+    saved_match_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
     get_user_or_404(user_id, db)
     saved_match = (
         db.query(SavedMatch)
@@ -1758,7 +2097,11 @@ def delete_saved_match(user_id: int, saved_match_id: int, db: Session = Depends(
 
 
 @app.get("/admin/impact")
-def get_impact_dashboard(db: Session = Depends(get_db)):
+def get_impact_dashboard(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"admin"})
     founders = db.query(FounderProfile).all()
     investors = db.query(InvestorProfile).all()
     plans = db.query(InvestmentPlan).all()
@@ -1802,6 +2145,28 @@ def get_impact_dashboard(db: Session = Depends(get_db)):
         ],
         "recent_updates": [progress_update_payload(update) for update in updates[-8:]],
     }
+
+
+@app.put("/admin/founders/{user_id}/review")
+def update_admin_founder_review(
+    user_id: int,
+    payload: AdminFounderReviewRequest,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"admin"})
+    profile = db.query(FounderProfile).filter(FounderProfile.user_id == user_id).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Founder profile not found")
+
+    for field in ["admin_review_status", "admin_review_note", "evaluation_decision"]:
+        value = getattr(payload, field)
+        if value is not None:
+            setattr(profile, field, value)
+
+    db.commit()
+    db.refresh(profile)
+    return {"profile": founder_profile_payload(profile)}
 
 
 @app.get("/prototype-investors")
@@ -1851,5 +2216,9 @@ def create_investor(
         "id": investor.id
     }
 @app.get("/ai-match")
-def ai_match_endpoint(user_id: int | None = None, db: Session = Depends(get_db)):
-    return get_matches(user_id=user_id, db=db)
+def ai_match_endpoint(
+    user_id: int | None = None,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    return get_matches(user_id=user_id, db=db, current_user=current_user)

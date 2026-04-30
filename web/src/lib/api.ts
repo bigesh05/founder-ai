@@ -5,6 +5,7 @@ export type AuthUser = {
   email: string;
   full_name?: string | null;
   role: UserRole;
+  token?: string;
 };
 
 export type Founder = {
@@ -37,6 +38,8 @@ export type Founder = {
   thirty_day_plan?: string | null;
   investor_readiness_checklist?: string | null;
   escalation_reason?: string | null;
+  admin_review_status?: string | null;
+  admin_review_note?: string | null;
   location?: string | null;
   funding_need?: string | null;
   problem?: string | null;
@@ -107,7 +110,10 @@ export type SavedMatch = {
   founder_user_id: number;
   investor_user_id: number;
   plan_id?: number | null;
+  status?: string | null;
+  notes?: string | null;
   created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export type ProgressUpdate = {
@@ -119,6 +125,23 @@ export type ProgressUpdate = {
   asks?: string | null;
   next_milestone?: string | null;
   confidence?: string | null;
+  created_at?: string | null;
+};
+
+export type ProgressMetrics = {
+  total_updates: number;
+  traction_updates: number;
+  blockers_open: number;
+  asks_open: number;
+  confidence_score: number;
+  latest_update?: ProgressUpdate | null;
+};
+
+export type ChatHistoryMessage = {
+  id: number;
+  user_id: number;
+  role: "user" | "assistant";
+  content: string;
   created_at?: string | null;
 };
 
@@ -164,12 +187,14 @@ export async function apiRequest<T>(
   const timeout = window.setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
 
   let response: Response;
+  const token = readUser()?.token;
   try {
     response = await fetch(`${API_BASE}${path}`, {
       ...options,
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(options.headers ?? {}),
       },
     });
@@ -186,6 +211,9 @@ export async function apiRequest<T>(
   const data = text ? JSON.parse(text) : null;
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearUser();
+    }
     throw new Error(data?.detail ?? "Request failed");
   }
 
