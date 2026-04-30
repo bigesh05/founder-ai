@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { RequireUser } from "@/components/RequireUser";
 import { apiRequest, type AuthUser } from "@/lib/api";
 
@@ -36,6 +36,11 @@ function MentorContent({ user }: { user: AuthUser }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const nextId = useRef(2);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, loading]);
 
   async function sendMessage(content: string) {
     const question = content.trim();
@@ -122,6 +127,7 @@ function MentorContent({ user }: { user: AuthUser }) {
               </div>
             </div>
           )}
+          <div ref={bottomRef} />
         </div>
       </section>
 
