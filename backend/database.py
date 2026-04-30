@@ -194,6 +194,26 @@ class ProgressUpdate(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class SavedMatch(Base):
+    __tablename__ = "saved_matches"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "founder_user_id",
+            "investor_user_id",
+            "plan_id",
+            name="uq_saved_matches_user_founder_investor_plan",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    founder_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    investor_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    plan_id = Column(Integer, ForeignKey("investment_plans.id"), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 def ensure_schema_updates():
     inspector = inspect(engine)
     if "founder_profiles" not in inspector.get_table_names():

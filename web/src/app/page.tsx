@@ -9,34 +9,58 @@ const outcomes = [
 
 const steps = [
   {
-    title: "Support from idea to readiness",
-    text: "Founders shape the problem, customer, business model, traction and funding ask in one workspace.",
+    title: "Capture the company story",
+    text: "Turn scattered notes into a structured profile covering problem, customer, product, traction and ask.",
   },
   {
-    title: "Matching makes funding easier",
-    text: "Investors define their focus, then FounderAI helps surface founders by sector, stage, geography and funding fit.",
+    title: "Translate data into action",
+    text: "Evaluation scores and Alex AI recommendations show what needs work before important conversations.",
   },
   {
-    title: "Human judgement stays central",
-    text: "AI can structure the heavy work, but admins, mentors and investors keep control of final decisions.",
+    title: "Move the right signals forward",
+    text: "Programme teams can review progress, spot gaps and decide where human support should step in.",
   },
 ];
 
 const roles = [
   {
     title: "Founder",
-    tag: "Build with clarity",
-    text: "Create a startup profile, get practical AI guidance, track progress and understand what to improve before fundraising.",
+    tag: "Company builder",
+    text: "Keep one living profile, record milestones and use Alex AI to decide the next useful move.",
   },
   {
     title: "Investor",
-    tag: "Find better-fit founders",
-    text: "Set investment plans, review founder opportunities and see why a match could be relevant before taking a meeting.",
+    tag: "Opportunity reviewer",
+    text: "Define thesis, ticket and stage preferences, then review ranked opportunities with concise context.",
   },
   {
     title: "Admin",
-    tag: "Operate the programme",
-    text: "Monitor founder readiness, investor activity, human review needs and impact signals from a command center.",
+    tag: "Programme operator",
+    text: "Track intake quality, review needs, network coverage and outcomes from a central command center.",
+  },
+];
+
+const alexSignals = [
+  "Founder profile",
+  "Progress updates",
+  "Investment plans",
+  "Match scores",
+  "Funding patterns",
+  "Startup playbooks",
+];
+
+const alexModes = [
+  {
+    title: "For founders",
+    text: "Alex AI turns profile and progress data into practical next steps for validation, traction and pitch preparation.",
+  },
+  {
+    title: "For investors",
+    text: "Alex AI summarises opportunity fit, risk areas and diligence questions before an investor spends time on a meeting.",
+  },
+  {
+    title: "For admins",
+    text: "Alex AI helps programme teams understand intake context, review signals and progress summaries while human judgement stays central.",
   },
 ];
 
@@ -45,19 +69,29 @@ export default function Home() {
     <main className="min-h-screen bg-[#f7faf8] text-slate-950">
       <section className="relative overflow-hidden border-b border-slate-200 bg-[#eef8f5]">
         <div className="absolute inset-x-0 top-0 h-2 bg-teal-700" />
-        <div className="mx-auto grid min-h-[92vh] max-w-7xl items-center gap-10 px-6 pb-14 pt-16 lg:grid-cols-[0.92fr_1.08fr]">
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white/70 to-transparent" />
+        <div className="relative mx-auto grid min-h-[92vh] max-w-7xl items-center gap-10 px-6 pb-14 pt-16 lg:grid-cols-[0.92fr_1.08fr]">
           <div>
-            <span className="badge">Founder support to investor matching</span>
+            <span className="badge">AI operating layer for startup support</span>
             <h1 className="mt-6 max-w-4xl text-5xl font-black leading-tight md:text-6xl">
-              Make startup support clearer, and funding easier to reach.
+              Turn founder potential into visible, investable signal.
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-700">
-              FounderAI helps founders move from idea to investment readiness while giving investors a better way to discover, evaluate and match with startups.
+              FounderAI brings profile building, evaluation, progress tracking and capital discovery into one calm workspace for early-stage company building.
             </p>
+            <div className="mt-5 max-w-2xl rounded-lg border border-emerald-200 bg-white/80 p-4 shadow-sm backdrop-blur">
+              <p className="text-sm font-black uppercase text-emerald-800">Meet Alex AI</p>
+              <p className="mt-2 leading-7 text-slate-700">
+                A personalised mentor layer that adapts to the user in front of it: builder, backer or programme operator.
+              </p>
+            </div>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link className="button-primary" href="/login">
                 Login or create account
               </Link>
+              <a className="button-secondary" href="#alex-ai">
+                Meet Alex AI
+              </a>
               <a className="button-secondary" href="#how-it-works">
                 Explore the flow
               </a>
@@ -76,10 +110,34 @@ export default function Home() {
         </div>
       </section>
 
+      <section id="alex-ai" className="border-b border-slate-200 bg-white">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-16 lg:grid-cols-[0.9fr_1.1fr]">
+          <div>
+            <span className="badge">Alex AI mentor layer</span>
+            <h2 className="mt-4 text-4xl font-black">Personal guidance from the data already inside the workspace.</h2>
+            <p className="mt-4 leading-8 text-slate-600">
+              Alex AI reads the role, the saved profile, the latest updates and the matching context before responding. That keeps advice specific instead of generic.
+            </p>
+            <p className="mt-4 leading-8 text-slate-600">
+              It is built to be enriched with startup, fundraising, evaluation and company-building knowledge, then grounded with live FounderAI records when the user asks about the platform.
+            </p>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              {alexModes.map((mode) => (
+                <section key={mode.title} className="rounded-lg border border-slate-200 bg-slate-50 p-4 transition hover:-translate-y-1 hover:border-emerald-300 hover:bg-white hover:shadow-lg">
+                  <h3 className="font-black">{mode.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-600">{mode.text}</p>
+                </section>
+              ))}
+            </div>
+          </div>
+          <AlexPreview />
+        </div>
+      </section>
+
       <section id="how-it-works" className="mx-auto max-w-7xl px-6 py-16">
         <div className="max-w-2xl">
           <span className="badge">How it works</span>
-          <h2 className="mt-4 text-4xl font-black">One path from support to funding.</h2>
+          <h2 className="mt-4 text-4xl font-black">A simple operating flow from profile to progress.</h2>
         </div>
         <div className="mt-8 grid gap-4 md:grid-cols-3">
           {steps.map((step, index) => (
@@ -96,7 +154,7 @@ export default function Home() {
         <div className="mx-auto grid max-w-7xl gap-8 px-6 py-16 lg:grid-cols-[0.75fr_1.25fr]">
           <div>
             <span className="badge">Built for the full network</span>
-            <h2 className="mt-4 text-4xl font-black">Founders, investors and programme teams share one operating layer.</h2>
+            <h2 className="mt-4 text-4xl font-black">Each account sees the work that matters to them.</h2>
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             {roles.map((role) => (
@@ -115,9 +173,9 @@ export default function Home() {
           <MatchingVisual />
           <div>
             <span className="badge">Funding fit</span>
-            <h2 className="mt-4 text-4xl font-black">Matching is not just a directory. It is a reasoned connection.</h2>
+            <h2 className="mt-4 text-4xl font-black">The matching board explains the why, not just the score.</h2>
             <p className="mt-4 leading-8 text-slate-600">
-              Founders need the right capital, not just any capital. Investors need signal, not a long unstructured list. FounderAI brings both sides closer by connecting founder needs with investor plans.
+              Every match combines sector, stage, geography, funding range and readiness signals into a readable explanation, so both sides understand what to improve or investigate next.
             </p>
             <Link className="mt-7 inline-flex button-primary" href="/login">
               Start using FounderAI
@@ -131,7 +189,7 @@ export default function Home() {
 
 function ProductPreview() {
   return (
-    <div className="rounded-[10px] border border-slate-300 bg-white shadow-2xl">
+    <div className="rounded-[10px] border border-slate-300 bg-white shadow-2xl transition duration-300 hover:-translate-y-1 hover:shadow-[0_26px_70px_rgba(15,23,42,0.18)]">
       <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
         <div>
           <p className="text-sm font-black text-slate-500">FounderAI workspace</p>
@@ -165,16 +223,72 @@ function ProductPreview() {
   );
 }
 
-function Meter({ label, value, width }: { label: string; value: string; width: string }) {
+function AlexPreview() {
+  return (
+    <div className="rounded-[10px] border border-emerald-200 bg-white p-5 text-slate-950 shadow-2xl">
+      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-sm font-black uppercase text-emerald-800">Alex AI</p>
+          <h3 className="mt-1 text-3xl font-black">Context-aware mentor</h3>
+        </div>
+        <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-black text-emerald-800">Prototype intelligence layer</span>
+      </div>
+
+      <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_0.85fr]">
+        <div className="space-y-3">
+          <ChatBubble label="Founder" text="What should I improve before speaking to investors?" />
+          <ChatBubble
+            label="Alex AI"
+            text="Your readiness is strongest in problem clarity and sector fit. Improve traction proof, sharpen the funding use, and prepare a short risk response before outreach."
+            highlighted
+          />
+          <ChatBubble label="Investor" text="Why is this founder a strong match for my plan?" />
+          <ChatBubble
+            label="Alex AI"
+            text="Sector, stage, geography and ticket size align. Review traction depth and business model clarity before progressing to a call."
+            highlighted
+          />
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+          <p className="text-sm font-black uppercase text-emerald-800">Knowledge inputs</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {alexSignals.map((signal) => (
+              <span key={signal} className="rounded-full border border-emerald-100 bg-white px-3 py-2 text-sm font-bold text-slate-700">
+                {signal}
+              </span>
+            ))}
+          </div>
+          <div className="mt-6 space-y-4">
+            <Meter label="Platform context" value="92%" width="92%" />
+            <Meter label="Funding readiness" value="78%" width="78%" />
+            <Meter label="Match explanation" value="86%" width="86%" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Meter({ label, value, width, dark = false }: { label: string; value: string; width: string; dark?: boolean }) {
   return (
     <div>
-      <div className="flex justify-between gap-3 text-sm font-bold">
+      <div className={`flex justify-between gap-3 text-sm font-bold ${dark ? "text-emerald-50" : ""}`}>
         <span>{label}</span>
         <span>{value}</span>
       </div>
-      <div className="mt-2 h-2 rounded-full bg-slate-200">
-        <div className="h-2 rounded-full bg-teal-700" style={{ width }} />
+      <div className={`mt-2 h-2 rounded-full ${dark ? "bg-white/10" : "bg-slate-200"}`}>
+        <div className={`h-2 rounded-full ${dark ? "bg-emerald-300" : "bg-teal-700"}`} style={{ width }} />
       </div>
+    </div>
+  );
+}
+
+function ChatBubble({ label, text, highlighted = false }: { label: string; text: string; highlighted?: boolean }) {
+  return (
+    <div className={`rounded-lg border p-4 ${highlighted ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-slate-50 text-slate-700"}`}>
+      <p className="text-xs font-black uppercase opacity-70">{label}</p>
+      <p className="mt-2 text-sm font-bold leading-6">{text}</p>
     </div>
   );
 }

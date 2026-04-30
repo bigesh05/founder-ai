@@ -3,7 +3,27 @@
 import { useEffect, useState } from "react";
 import { RequireUser } from "@/components/RequireUser";
 import { EmptyState, PageHeader, PercentBadge, ScoreMeter } from "@/components/VisualBits";
-import { apiRequest, type AuthUser, type Founder, type FounderInvestorMatch } from "@/lib/api";
+import { apiRequest, type AuthUser, type Founder, type FounderInvestorMatch, type MatchCategory, type SavedMatch } from "@/lib/api";
+
+type Filters = {
+  sector: string;
+  stage: string;
+  location: string;
+  ticket: string;
+  minReadiness: string;
+  minMatch: string;
+  savedOnly: boolean;
+};
+
+const initialFilters: Filters = {
+  sector: "",
+  stage: "",
+  location: "",
+  ticket: "",
+  minReadiness: "",
+  minMatch: "",
+  savedOnly: false,
+};
 
 export default function OpportunitiesPage() {
   return (
@@ -16,6 +36,8 @@ export default function OpportunitiesPage() {
 function OpportunitiesContent({ user }: { user: AuthUser }) {
   const [founders, setFounders] = useState<Founder[]>([]);
   const [matches, setMatches] = useState<FounderInvestorMatch[]>([]);
+  const [savedMatches, setSavedMatches] = useState<SavedMatch[]>([]);
+  const [filters, setFilters] = useState<Filters>(initialFilters);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -26,6 +48,9 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
     apiRequest<Founder[]>("/founders")
       .then((data) => setFounders((data ?? []).sort((a, b) => (b.score_value ?? 0) - (a.score_value ?? 0))))
       .catch((err) => setError(err.message));
+    apiRequest<{ saved_matches: SavedMatch[] }>(`/users/${user.id}/saved-matches`)
+      .then((data) => setSavedMatches(data.saved_matches ?? []))
+      .catch(() => setSavedMatches([]));
   }, [user.id, user.role]);
 
   const founderRows = matches.length
@@ -33,6 +58,52 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
         .filter((match) => match.founder)
         .map((match) => ({ founder: match.founder, match }))
     : founders.map((founder) => ({ founder, match: null }));
+  const savedByKey = new Map(savedMatches.map((savedMatch) => [savedMatchKey(savedMatch), savedMatch]));
+  const filteredRows = founderRows.filter(({ founder, match }) => {
+    const sector = `${founder.industry || ""} ${founder.idea || ""} ${match?.plan?.sectors || ""}`.toLowerCase();
+    const stage = `${founder.stage || ""} ${match?.plan?.stages || ""}`.toLowerCase();
+    const location = `${founder.location || ""} ${match?.investor?.location || ""} ${match?.plan?.geography || ""}`.toLowerCase();
+    const ticket = `${founder.funding_need || ""} ${match?.plan?.ticket_min || ""} ${match?.plan?.ticket_max || ""}`.toLowerCase();
+    const readiness = founder.investment_readiness_score ?? founder.score_value ?? 0;
+    const score = match?.match_percentage ?? 0;
+    const isSaved = match ? savedByKey.has(matchKeyFromMatch(match)) : false;
+
+    return (
+      (!filters.sector || sector.includes(filters.sector.toLowerCase())) &&
+      (!filters.stage || stage.includes(filters.stage.toLowerCase())) &&
+      (!filters.location || location.includes(filters.location.toLowerCase())) &&
+      (!filters.ticket || ticket.includes(filters.ticket.toLowerCase())) &&
+      (!filters.minReadiness || readiness >= Number(filters.minReadiness)) &&
+      (!filters.minMatch || score >= Number(filters.minMatch)) &&
+      (!filters.savedOnly || isSaved)
+    );
+  });
+
+  async function toggleSaved(match: FounderInvestorMatch) {
+    const key = matchKeyFromMatch(match);
+    const existing = savedByKey.get(key);
+    setError("");
+
+    try {
+      if (existing) {
+        await apiRequest(`/users/${user.id}/saved-matches/${existing.id}`, { method: "DELETE" });
+        setSavedMatches((current) => current.filter((item) => item.id !== existing.id));
+        return;
+      }
+
+      const result = await apiRequest<{ saved_match: SavedMatch }>(`/users/${user.id}/saved-matches`, {
+        method: "POST",
+        body: JSON.stringify({
+          founder_user_id: match.founder.user_id,
+          investor_user_id: match.investor.user_id,
+          plan_id: match.plan?.id ?? null,
+        }),
+      });
+      setSavedMatches((current) => [result.saved_match, ...current]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update shortlist.");
+    }
+  }
 
   return (
     <div>
@@ -43,15 +114,44 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
       />
       {error && <p className="mt-6 rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
 
+      <section className="mt-8 panel p-5">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div>
+            <p className="text-sm font-bold uppercase text-slate-400">Match filters</p>
+            <h2 className="mt-1 text-2xl font-black">Narrow by fit, readiness and shortlist.</h2>
+          </div>
+          <button onClick={() => setFilters(initialFilters)} className="button-secondary">
+            Reset filters
+          </button>
+        </div>
+        <div className="mt-5 grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <FilterField label="Sector" value={filters.sector} onChange={(value) => setFilters((current) => ({ ...current, sector: value }))} placeholder="AI, fintech..." />
+          <FilterField label="Stage" value={filters.stage} onChange={(value) => setFilters((current) => ({ ...current, stage: value }))} placeholder="MVP, seed..." />
+          <FilterField label="Location" value={filters.location} onChange={(value) => setFilters((current) => ({ ...current, location: value }))} placeholder="UK, London..." />
+          <FilterField label="Ticket size" value={filters.ticket} onChange={(value) => setFilters((current) => ({ ...current, ticket: value }))} placeholder="100k, 1m..." />
+          <SelectFilter label="Min readiness" value={filters.minReadiness} onChange={(value) => setFilters((current) => ({ ...current, minReadiness: value }))} options={["", "5", "7", "9"]} />
+          <SelectFilter label="Min match" value={filters.minMatch} onChange={(value) => setFilters((current) => ({ ...current, minMatch: value }))} options={["", "40", "60", "80"]} suffix="%" />
+        </div>
+        <label className="mt-4 flex items-center gap-3 text-sm font-bold text-slate-700">
+          <input
+            type="checkbox"
+            checked={filters.savedOnly}
+            onChange={(event) => setFilters((current) => ({ ...current, savedOnly: event.target.checked }))}
+            className="h-4 w-4 accent-teal-700"
+          />
+          Show shortlist only ({savedMatches.length})
+        </label>
+      </section>
+
       <div className="mt-8 space-y-6">
-        {founderRows.length === 0 && (
+        {filteredRows.length === 0 && (
           <EmptyState
-            title="No matches yet"
-            text="Matches will appear once founders and investors have enough profile data."
+            title={founderRows.length ? "No matches fit these filters" : "No matches yet"}
+            text={founderRows.length ? "Try widening the filter set or clear the shortlist-only option." : "Matches will appear once founders and investors have enough profile data."}
           />
         )}
 
-        {founderRows.map(({ founder, match }, index) => (
+        {filteredRows.map(({ founder, match }, index) => (
           <article key={matchKey(founder, match, index)} className="panel overflow-hidden">
             <div className="grid gap-0 xl:grid-cols-[0.9fr_1.1fr_0.9fr]">
               <section className="border-b border-slate-200 p-6 xl:border-b-0 xl:border-r">
@@ -67,7 +167,14 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
               </section>
 
               <section className="border-b border-slate-200 bg-slate-50 p-6 xl:border-b-0 xl:border-r">
-                <p className="text-sm font-bold uppercase text-slate-400">Combined match evaluation</p>
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                  <p className="text-sm font-bold uppercase text-slate-400">Combined match evaluation</p>
+                  {match && (
+                    <button onClick={() => void toggleSaved(match)} className="button-secondary px-3 py-2 text-sm">
+                      {savedByKey.has(matchKeyFromMatch(match)) ? "Saved" : "Save match"}
+                    </button>
+                  )}
+                </div>
                 <div className="mt-4 grid gap-4 md:grid-cols-[180px_1fr]">
                   <PercentBadge label="Match" value={match?.match_percentage ?? 0} />
                   <div className="rounded-lg border border-emerald-100 bg-white p-4">
@@ -77,11 +184,12 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
                     </p>
                   </div>
                 </div>
+                <MatchBreakdown categories={match?.match_categories} />
                 <div className="mt-5 grid gap-3 md:grid-cols-2">
-                  <Detail label="Intro angle" value={match?.intro_angle} />
-                  <Detail label="Match confidence" value={match?.match_confidence || "Not calculated"} />
+                  <Detail label="Why this match?" value={match?.reasons?.join("\n")} />
+                  <Detail label="How to improve this match" value={match?.improvement_tips?.join("\n") || match?.founder_preparation?.join("\n")} />
                   <Detail label="Investor concerns" value={match?.investor_concerns?.join("\n")} />
-                  <Detail label="Founder preparation" value={match?.founder_preparation?.join("\n")} />
+                  <Detail label="Intro angle" value={match?.intro_angle} />
                 </div>
               </section>
 
@@ -105,6 +213,69 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
         ))}
       </div>
     </div>
+  );
+}
+
+function MatchBreakdown({ categories }: { categories?: MatchCategory[] }) {
+  if (!categories?.length) return null;
+  return (
+    <div className="mt-5 grid gap-3 md:grid-cols-2">
+      {categories.map((category) => (
+        <div key={category.label} className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-black">{category.label}</p>
+            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">{category.status}</span>
+          </div>
+          <p className="mt-2 text-sm leading-6 text-slate-600">{category.detail}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FilterField({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <label>
+      <span className="label">{label}</span>
+      <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="field" />
+    </label>
+  );
+}
+
+function SelectFilter({
+  label,
+  value,
+  onChange,
+  options,
+  suffix = "",
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+  suffix?: string;
+}) {
+  return (
+    <label>
+      <span className="label">{label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value)} className="field">
+        {options.map((option) => (
+          <option key={option || "any"} value={option}>
+            {option ? `${option}${suffix}+` : "Any"}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -136,4 +307,12 @@ function matchKey(founder: Founder, match: FounderInvestorMatch | null, index: n
     match.match_percentage ?? index,
     index,
   ].join("-");
+}
+
+function matchKeyFromMatch(match: FounderInvestorMatch) {
+  return [match.founder.user_id, match.investor.user_id, match.plan?.id ?? "none"].join("-");
+}
+
+function savedMatchKey(savedMatch: SavedMatch) {
+  return [savedMatch.founder_user_id, savedMatch.investor_user_id, savedMatch.plan_id ?? "none"].join("-");
 }

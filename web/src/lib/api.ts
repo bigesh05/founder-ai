@@ -87,10 +87,27 @@ export type FounderInvestorMatch = {
   decision: string;
   reasons: string[];
   reason: string;
+  match_categories?: MatchCategory[];
   intro_angle?: string;
   investor_concerns?: string[];
   match_confidence?: string;
   founder_preparation?: string[];
+  improvement_tips?: string[];
+};
+
+export type MatchCategory = {
+  label: string;
+  status: string;
+  detail: string;
+};
+
+export type SavedMatch = {
+  id: number;
+  user_id: number;
+  founder_user_id: number;
+  investor_user_id: number;
+  plan_id?: number | null;
+  created_at?: string | null;
 };
 
 export type ProgressUpdate = {

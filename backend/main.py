@@ -13,7 +13,7 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 from backend.database import Founder
 import re
-from backend.database import AppUser, FounderProfile, InvestmentPlan, Investor, InvestorProfile, ProgressUpdate
+from backend.database import AppUser, FounderProfile, InvestmentPlan, Investor, InvestorProfile, ProgressUpdate, SavedMatch
 import json
 
 load_dotenv()
@@ -103,6 +103,12 @@ class ChatRequest(BaseModel):
     user_input: str
     user_id: int | None = None
     role: str | None = None
+
+
+class SavedMatchRequest(BaseModel):
+    founder_user_id: int
+    investor_user_id: int
+    plan_id: int | None = None
 
 
 VALID_ROLES = {"founder", "investor", "admin"}
@@ -615,6 +621,9 @@ def build_match_payload(founder, investor, plan, score, reasons):
     if not investor_concerns:
         investor_concerns.append("Investor should still validate market evidence and founder execution capacity.")
 
+    categories = build_match_categories(founder, plan, reasons)
+    improvement_tips = build_match_improvement_tips(founder, plan, categories, investor_concerns)
+
     return {
         "founder": founder_profile_payload(founder),
         "investor": {
@@ -633,6 +642,7 @@ def build_match_payload(founder, investor, plan, score, reasons):
         "decision": match_decision(score),
         "reasons": reasons,
         "reason": " ".join(reasons),
+        "match_categories": categories,
         "intro_angle": intro_angle,
         "investor_concerns": investor_concerns,
         "match_confidence": "High" if score >= 75 else "Medium" if score >= 45 else "Low",
@@ -641,7 +651,113 @@ def build_match_payload(founder, investor, plan, score, reasons):
             "Clarify the funding ask and how it will be used.",
             "Address the top risk from the AI evaluation before outreach.",
         ],
+        "improvement_tips": improvement_tips,
     }
+
+
+def build_match_categories(founder, plan, reasons):
+    if not plan:
+        readiness = founder.investment_readiness_score or founder.evaluation_score or 0
+        return [
+            {
+                "label": "Investor plan",
+                "status": "Needs data",
+                "detail": "Investor has not added a plan yet, so the match is ranked mostly by founder readiness.",
+            },
+            {
+                "label": "Readiness",
+                "status": "Strong" if readiness >= 7 else "Developing",
+                "detail": f"Founder readiness score is {readiness}/10.",
+            },
+        ]
+
+    sector_terms = split_terms(plan.sectors)
+    stage_terms = split_terms(plan.stages)
+    geography_terms = split_terms(plan.geography)
+    founder_text = " ".join(
+        [
+            founder.industry or "",
+            founder.idea or "",
+            founder.problem or "",
+            founder.solution or "",
+            founder.target_customer or "",
+        ]
+    )
+    funding_need = parse_money(founder.funding_need)
+    ticket_min = parse_money(plan.ticket_min)
+    ticket_max = parse_money(plan.ticket_max)
+    readiness = founder.investment_readiness_score or founder.evaluation_score or 0
+
+    sector_ok = bool(sector_terms and text_contains_any(founder_text, sector_terms))
+    stage_ok = bool(stage_terms and text_contains_any(founder.stage, stage_terms))
+    geography_ok = bool(
+        geography_terms
+        and (
+            "anywhere" in geography_terms
+            or "uk" in geography_terms
+            or text_contains_any(founder.location, geography_terms)
+        )
+    )
+    ticket_ok = bool(
+        funding_need
+        and (ticket_min or ticket_max)
+        and (ticket_min is None or funding_need >= ticket_min)
+        and (ticket_max is None or funding_need <= ticket_max)
+    )
+
+    return [
+        {
+            "label": "Sector fit",
+            "status": "Aligned" if sector_ok else "Check fit",
+            "detail": "Founder market and investor sector focus overlap." if sector_ok else "Sector overlap is not clear from the saved profile.",
+        },
+        {
+            "label": "Stage fit",
+            "status": "Aligned" if stage_ok else "Check fit",
+            "detail": "Startup stage matches the investor plan." if stage_ok else "Stage preference may not match the current startup stage.",
+        },
+        {
+            "label": "Geography",
+            "status": "Aligned" if geography_ok else "Check fit",
+            "detail": "Investor geography is compatible." if geography_ok else "Geography fit is missing or uncertain.",
+        },
+        {
+            "label": "Ticket size",
+            "status": "Aligned" if ticket_ok else "Check fit",
+            "detail": "Funding need sits inside the ticket range." if ticket_ok else "Funding need may be outside the saved ticket range.",
+        },
+        {
+            "label": "Readiness",
+            "status": "Strong" if readiness >= 7 else "Developing" if readiness else "Missing",
+            "detail": f"Founder readiness score is {readiness}/10." if readiness else "Readiness score is not available yet.",
+        },
+    ]
+
+
+def build_match_improvement_tips(founder, plan, categories, investor_concerns):
+    tips = []
+    for category in categories:
+        if category["status"] in {"Check fit", "Needs data", "Developing", "Missing"}:
+            if category["label"] == "Sector fit":
+                tips.append("Make the industry, customer and use case clearer in the founder profile.")
+            elif category["label"] == "Stage fit":
+                tips.append("Clarify the current company stage and what evidence proves progress.")
+            elif category["label"] == "Geography":
+                tips.append("Add a precise location or market focus so geography fit can be judged.")
+            elif category["label"] == "Ticket size":
+                tips.append("State the funding ask and how the capital will be used.")
+            elif category["label"] == "Readiness":
+                tips.append("Improve traction, business model clarity and investor-readiness evidence.")
+            elif category["label"] == "Investor plan":
+                tips.append("Investor should add sectors, stages, geography and ticket range to improve matching.")
+
+    if (founder.traction_score or 0) < 6:
+        tips.append("Add stronger traction proof before outreach.")
+    if (founder.business_model_score or 0) < 6:
+        tips.append("Explain pricing, revenue logic or business model assumptions more clearly.")
+
+    tips.extend(investor_concerns[:1])
+    return list(dict.fromkeys(tips))[:5]
 
 
 def get_db():
@@ -1381,6 +1497,17 @@ def compact_progress_context(update):
     }
 
 
+def saved_match_payload(saved_match):
+    return {
+        "id": saved_match.id,
+        "user_id": saved_match.user_id,
+        "founder_user_id": saved_match.founder_user_id,
+        "investor_user_id": saved_match.investor_user_id,
+        "plan_id": saved_match.plan_id,
+        "created_at": saved_match.created_at,
+    }
+
+
 def is_small_talk(user_input: str):
     normalized = re.sub(r"[^a-zA-Z\s]", "", user_input).strip().lower()
     return normalized in {
@@ -1564,6 +1691,70 @@ def get_matches(user_id: int | None = None, db: Session = Depends(get_db)):
 
     matches = sorted(matches, key=lambda item: item["match_score"], reverse=True)
     return {"total_matches": len(matches), "matches": matches}
+
+
+@app.get("/users/{user_id}/saved-matches")
+def get_saved_matches(user_id: int, db: Session = Depends(get_db)):
+    get_user_or_404(user_id, db)
+    saved_matches = (
+        db.query(SavedMatch)
+        .filter(SavedMatch.user_id == user_id)
+        .order_by(SavedMatch.created_at.desc())
+        .all()
+    )
+    return {"saved_matches": [saved_match_payload(item) for item in saved_matches]}
+
+
+@app.post("/users/{user_id}/saved-matches")
+def save_match(user_id: int, payload: SavedMatchRequest, db: Session = Depends(get_db)):
+    get_user_or_404(user_id, db)
+    founder = db.query(FounderProfile).filter(FounderProfile.user_id == payload.founder_user_id).first()
+    investor = db.query(InvestorProfile).filter(InvestorProfile.user_id == payload.investor_user_id).first()
+    if not founder or not investor:
+        raise HTTPException(status_code=404, detail="Founder or investor profile not found")
+
+    if payload.plan_id is not None:
+        plan = (
+            db.query(InvestmentPlan)
+            .filter(InvestmentPlan.id == payload.plan_id, InvestmentPlan.user_id == payload.investor_user_id)
+            .first()
+        )
+        if not plan:
+            raise HTTPException(status_code=404, detail="Investment plan not found")
+
+    saved_match = (
+        db.query(SavedMatch)
+        .filter(
+            SavedMatch.user_id == user_id,
+            SavedMatch.founder_user_id == payload.founder_user_id,
+            SavedMatch.investor_user_id == payload.investor_user_id,
+            SavedMatch.plan_id == payload.plan_id,
+        )
+        .first()
+    )
+    if not saved_match:
+        saved_match = SavedMatch(user_id=user_id, **payload.model_dump())
+        db.add(saved_match)
+        db.commit()
+        db.refresh(saved_match)
+
+    return {"saved_match": saved_match_payload(saved_match)}
+
+
+@app.delete("/users/{user_id}/saved-matches/{saved_match_id}")
+def delete_saved_match(user_id: int, saved_match_id: int, db: Session = Depends(get_db)):
+    get_user_or_404(user_id, db)
+    saved_match = (
+        db.query(SavedMatch)
+        .filter(SavedMatch.user_id == user_id, SavedMatch.id == saved_match_id)
+        .first()
+    )
+    if not saved_match:
+        raise HTTPException(status_code=404, detail="Saved match not found")
+
+    db.delete(saved_match)
+    db.commit()
+    return {"deleted": True}
 
 
 @app.get("/admin/impact")
