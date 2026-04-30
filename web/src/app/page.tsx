@@ -183,6 +183,15 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <footer className="border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-6 py-8 text-sm text-slate-500 md:flex-row md:items-center md:justify-between">
+          <p className="max-w-3xl leading-6">
+            Disclaimer: FounderAI is a prototype platform. Alex AI provides guidance to support learning, evaluation and decision-making, but it does not replace human judgement, professional advice or investor due diligence.
+          </p>
+          <p className="shrink-0 font-bold text-slate-600">FounderAI software v0.1 · © 2026. All rights reserved.</p>
+        </div>
+      </footer>
     </main>
   );
 }
