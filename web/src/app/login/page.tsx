@@ -114,7 +114,7 @@ export default function LoginPage() {
           </div>
           {connecting && (
             <p className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold text-emerald-800">
-              Connecting to secure workspace...
+              Connecting to workspace... (This project is in prototype phase and uses the free version of Render server. Please wait for 1 minute; you can log in once it is connected.)
             </p>
           )}
           {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
