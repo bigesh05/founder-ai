@@ -13,9 +13,8 @@ from backend.database import Base, engine, ensure_schema_updates
 from backend.database import SessionLocal
 from fastapi import Depends
 from sqlalchemy.orm import Session
-from backend.database import Founder
 import re
-from backend.database import AppUser, ChatMessage, FounderProfile, InvestmentPlan, Investor, InvestorProfile, ProgressUpdate, SavedMatch
+from backend.database import AppUser, ChatMessage, FounderProfile, InvestmentPlan, InvestorProfile, ProgressUpdate, SavedMatch
 import json
 
 load_dotenv()
@@ -33,7 +32,6 @@ ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 ALLOW_ADMIN_SIGNUP = os.getenv("ALLOW_ADMIN_SIGNUP", "false").lower() == "true"
-ENABLE_PROTOTYPE_ENDPOINTS = os.getenv("ENABLE_PROTOTYPE_ENDPOINTS", "false").lower() == "true"
 AUTH_SECRET = os.getenv("AUTH_SECRET", "founder-ai-development-auth-secret")
 AUTH_TOKEN_TTL_SECONDS = int(os.getenv("AUTH_TOKEN_TTL_SECONDS", str(60 * 60 * 24 * 7)))
 headers = {
@@ -1174,85 +1172,6 @@ def create_investment_plan(
     }
 
 
-@app.get("/screen")
-def screen_founder(
-    idea: str,
-    experience: str,
-    industry: str,
-    stage: str,
-    db: Session = Depends(get_db)   # ✅ STEP 6 ENABLED HERE
-):
-    if not ENABLE_PROTOTYPE_ENDPOINTS:
-        raise HTTPException(status_code=404, detail="Prototype endpoint is disabled")
-
-    prompt = f"""
-You are an expert startup screening AI used by an accelerator fund.
-
-Your job is to evaluate if a founder should get access to the program.
-
-Return STRICTLY in this format:
-
-Score: (0-10)
-Decision: (Approved / Needs Improvement / Rejected)
-
-Strengths:
-- point 1
-- point 2
-
-Risks:
-- point 1
-- point 2
-
-Recommendation:
-- actionable advice
-
-Founder Details:
-Idea: {idea}
-Experience: {experience}
-Industry: {industry}
-Stage: {stage}
-"""
-
-    result = query_hf(prompt)
-
-    ai_response = extract_ai_content(result)
-    if not ai_response:
-        raise HTTPException(
-            status_code=502,
-            detail=result.get("error", "AI response could not be read")
-        )
-
-    # ----------------------------
-    # 🧠 STEP 6: SAVE TO DATABASE
-    # ----------------------------
-
-    decision = "Pending"
-
-    if "Approved" in ai_response:
-        decision = "Approved"
-    elif "Rejected" in ai_response:
-        decision = "Rejected"
-    elif "Needs Improvement" in ai_response:
-        decision = "Needs Improvement"
-
-    founder = Founder(
-        idea=idea,
-        experience=experience,
-        industry=industry,
-        stage=stage,
-        score=ai_response,     # store full AI output for now
-        decision=decision
-    )
-
-    db.add(founder)
-    db.commit()
-    db.refresh(founder)
-
-    return {
-        "response": ai_response,
-        "saved_id": founder.id
-    }
-    
 @app.get("/chat")
 def chat(
     user_input: str,
@@ -2169,52 +2088,6 @@ def update_admin_founder_review(
     return {"profile": founder_profile_payload(profile)}
 
 
-@app.get("/prototype-investors")
-def get_prototype_investors(db: Session = Depends(get_db)):
-    if not ENABLE_PROTOTYPE_ENDPOINTS:
-        raise HTTPException(status_code=404, detail="Prototype endpoint is disabled")
-
-    investors = db.query(Investor).all()
-
-    return [
-        {
-            "id": i.id,
-            "name": i.name,
-            "firm": i.firm,
-            "sector": i.sector,
-            "stage": i.stage,
-            "interest": i.interest
-        }
-        for i in investors
-    ]
-@app.post("/investors")
-def create_investor(
-    name: str,
-    firm: str,
-    sector: str,
-    stage: str,
-    interest: str,
-    db: Session = Depends(get_db)
-):
-    if not ENABLE_PROTOTYPE_ENDPOINTS:
-        raise HTTPException(status_code=404, detail="Prototype endpoint is disabled")
-
-    investor = Investor(
-        name=name,
-        firm=firm,
-        sector=sector,
-        stage=stage,
-        interest=interest
-    )
-
-    db.add(investor)
-    db.commit()
-    db.refresh(investor)
-
-    return {
-        "message": "Investor created",
-        "id": investor.id
-    }
 @app.get("/ai-match")
 def ai_match_endpoint(
     user_id: int | None = None,

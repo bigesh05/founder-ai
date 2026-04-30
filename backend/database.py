@@ -62,28 +62,6 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
-class Founder(Base):
-    __tablename__ = "founders"
-
-    id = Column(Integer, primary_key=True, index=True)
-    idea = Column(String)
-    experience = Column(String)
-    industry = Column(String)
-    stage = Column(String)
-
-    score = Column(String)      # store AI score text for now
-    decision = Column(String)   # Approved / Rejected etc
-
-class Investor(Base):
-    __tablename__ = "investors"
-
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String)
-    firm = Column(String)
-    sector = Column(String)     # AI, Fintech, Health etc
-    stage = Column(String)      # Pre-seed, Seed, Series A
-    interest = Column(String)   # High / Medium / Low
-
 
 class AppUser(Base):
     __tablename__ = "app_users"
