@@ -181,7 +181,7 @@ function AlexPreview() {
 function MatchingVisual() {
   return (
     <div className="rounded-[10px] border border-slate-200 bg-white p-6 shadow-xl">
-      <div className="grid items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
+      <div className="grid items-center gap-4 md:grid-cols-3">
         <VisualColumn title="Founder" items={["MVP built", "AI sector", "£100k ask"]} />
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-700 text-2xl font-black text-white">
           78%
