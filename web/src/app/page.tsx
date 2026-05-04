@@ -1,31 +1,26 @@
 import Link from "next/link";
+import { PublicNav } from "@/components/PublicNav";
 
 const rolePaths = [
-  { title: "Founders", stat: "Profile", detail: "Build the company signal investors need." },
-  { title: "Investors", stat: "Matches", detail: "Review better-fit founder opportunities." },
-  { title: "Admins", stat: "Oversight", detail: "Track quality, progress and review needs." },
+  { title: "Founders", stat: "Visibility", detail: "Build a portfolio, get guidance and show investors real progress." },
+  { title: "Investors", stat: "Access", detail: "Find promising early and revenue-stage startups with clearer context." },
+  { title: "Programmes", stat: "Support", detail: "Help young companies move from fundamentals to scalable growth." },
 ];
 
 const workflow = ["Profile", "Evaluate", "Match", "Progress"];
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-[#f7faf8] text-slate-950">
+    <main className="public-site min-h-screen bg-[#f7faf8] text-slate-950">
+      <PublicNav />
       <section className="relative overflow-hidden border-b border-slate-200 bg-[#eef8f5]">
-        <div className="absolute inset-x-0 top-0 h-2 bg-teal-700" />
         <div className="relative mx-auto grid min-h-[88vh] max-w-7xl items-center gap-10 px-6 py-14 lg:grid-cols-[0.86fr_1.14fr]">
           <div>
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-emerald-100 bg-white text-xl font-black text-emerald-700 shadow-sm">
-                <span className="-mt-0.5">ϟ</span>
-              </div>
-              <p className="text-2xl font-black tracking-tight">FounderAI</p>
-            </div>
-            <h1 className="mt-5 max-w-4xl text-5xl font-black leading-tight md:text-6xl">
-              Startup support, evaluation and funding fit in one workspace.
+            <h1 className="max-w-4xl text-5xl font-black leading-tight md:text-6xl">
+              Making startup support and investment easier to access.
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-700">
-              Founders build signal. Investors find fit. Alex AI helps both sides move faster.
+              FounderAI helps students, graduates, professionals and early-stage teams move from ideation to revenue by building a stronger portfolio, getting AI-guided support, tracking progress and becoming visible to the right investors.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link className="button-primary" href="/login">
@@ -49,6 +44,10 @@ export default function Home() {
       </section>
 
       <section id="preview" className="mx-auto max-w-7xl px-6 py-14">
+        <div className="mb-8 max-w-2xl">
+          <span className="badge">Platform overview</span>
+          <h2 className="mt-4 text-4xl font-black">Built for founders, investors and programme teams.</h2>
+        </div>
         <div className="grid gap-4 md:grid-cols-3">
           {rolePaths.map((role) => (
             <section key={role.title} className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-emerald-300 hover:shadow-xl">
@@ -63,13 +62,29 @@ export default function Home() {
       <section className="border-y border-slate-200 bg-white">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-14 lg:grid-cols-[0.95fr_1.05fr]">
           <div>
-            <span className="badge">Alex AI</span>
-            <h2 className="mt-4 text-4xl font-black">Your AI mentor inside the platform.</h2>
-            <p className="mt-4 max-w-xl leading-8 text-slate-600">
-              Alex answers as a founder mentor, investor guide or programme assistant using the data already saved in the workspace.
+          <span className="badge">Alex AI</span>
+          <h2 className="mt-4 text-4xl font-black">Startup and funding knowledge built into the journey.</h2>
+          <p className="mt-4 max-w-xl leading-8 text-slate-600">
+              Alex AI is designed to learn from startup-building, funding and investment knowledge so founders and investors can understand the right actions to take at the right stage.
             </p>
           </div>
           <AlexPreview />
+        </div>
+      </section>
+
+      <section className="border-b border-slate-200 bg-white">
+        <div className="mx-auto grid max-w-7xl gap-5 px-6 py-14 md:grid-cols-4">
+          {[
+            ["Signup", "Choose founder, investor or admin role."],
+            ["Build portfolio", "Create a structured startup profile that increases visibility."],
+            ["Use Alex AI", "Get guidance on the next action, funding readiness and growth."],
+            ["Track outcomes", "Update progress, improve evaluation and find better investor fit."],
+          ].map(([title, detail]) => (
+            <div key={title} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xl font-black">{title}</p>
+              <p className="mt-2 text-sm font-bold leading-6 text-slate-600">{detail}</p>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -77,9 +92,9 @@ export default function Home() {
         <MatchingVisual />
         <div>
           <span className="badge">Matching</span>
-          <h2 className="mt-4 text-4xl font-black">Fit score plus the reason behind it.</h2>
+          <h2 className="mt-4 text-4xl font-black">Connect potential startups with suitable investors.</h2>
           <p className="mt-4 max-w-xl leading-8 text-slate-600">
-            Matches combine sector, stage, location, ticket size and readiness, then explain what to improve next.
+            Matches combine sector, stage, location, ticket size and readiness, then explain why a founder and investor may be a strong fit.
           </p>
           <Link className="mt-7 inline-flex button-primary" href="/login">
             Start using FounderAI
@@ -98,6 +113,7 @@ export default function Home() {
     </main>
   );
 }
+
 
 function HeroPreview() {
   return (

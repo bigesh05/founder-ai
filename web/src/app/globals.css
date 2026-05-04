@@ -202,3 +202,53 @@ select option {
   background: #071017;
   color: var(--foreground);
 }
+
+main.public-site .panel,
+main.public-site .rounded-lg,
+main.public-site .rounded-xl,
+main.public-site .rounded-\[10px\] {
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+main.public-site .panel:hover,
+main.public-site .rounded-lg:hover,
+main.public-site .rounded-xl:hover,
+main.public-site .rounded-\[10px\]:hover {
+  border-color: rgba(74, 222, 128, 0.3);
+}
+
+main.public-site a.rounded-lg:hover,
+main.public-site button.rounded-lg:hover,
+main.public-site article.rounded-lg:hover,
+main.public-site section.rounded-lg:hover,
+main.public-site div.rounded-lg:hover,
+main.public-site div.rounded-xl:hover,
+main.public-site div.rounded-\[10px\]:hover {
+  transform: translateY(-2px);
+}
+
+main.public-site .panel:hover {
+  transform: translateY(-3px);
+  border-color: rgba(74, 222, 128, 0.36);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.34), 0 0 46px rgba(34, 197, 94, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main.public-site .panel,
+  main.public-site .rounded-lg,
+  main.public-site .rounded-xl,
+  main.public-site .rounded-\[10px\] {
+    transition: none;
+  }
+
+  main.public-site .panel:hover,
+  main.public-site a.rounded-lg:hover,
+  main.public-site button.rounded-lg:hover,
+  main.public-site article.rounded-lg:hover,
+  main.public-site section.rounded-lg:hover,
+  main.public-site div.rounded-lg:hover,
+  main.public-site div.rounded-xl:hover,
+  main.public-site div.rounded-\[10px\]:hover {
+    transform: none;
+  }
+}
