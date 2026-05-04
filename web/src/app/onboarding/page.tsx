@@ -193,7 +193,7 @@ function OnboardingContent({ user }: { user: AuthUser }) {
               <h2 className="mt-1 text-2xl font-black">{step.title}</h2>
               <p className="mt-2 max-w-2xl leading-7 text-slate-600">{step.text}</p>
             </div>
-            <div className="min-w-48">
+            <div className="min-w-0 sm:min-w-48">
               <div className="flex items-center justify-between text-sm font-bold text-slate-500">
                 <span>Progress</span>
                 <span>{progress}%</span>

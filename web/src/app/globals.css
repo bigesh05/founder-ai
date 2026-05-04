@@ -233,6 +233,28 @@ main.public-site .panel:hover {
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.34), 0 0 46px rgba(34, 197, 94, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+@media (max-width: 640px) {
+  main.public-site h1 {
+    font-size: 2.55rem !important;
+    line-height: 1.05 !important;
+  }
+
+  main.public-site h2 {
+    font-size: 2rem !important;
+    line-height: 1.12 !important;
+  }
+
+  main.public-site section,
+  main.public-site > div {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+
+  main.public-site .min-h-\[88vh\] {
+    min-height: auto !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   main.public-site .panel,
   main.public-site .rounded-lg,

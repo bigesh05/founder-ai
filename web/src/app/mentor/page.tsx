@@ -142,7 +142,7 @@ function MentorContent({ user }: { user: AuthUser }) {
               className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
             >
               <div
-                className={`max-w-[78%] rounded-2xl px-5 py-4 shadow-sm ${
+                className={`max-w-[92%] rounded-2xl px-5 py-4 shadow-sm sm:max-w-[78%] ${
                   message.role === "user"
                     ? "bg-teal-700 text-white"
                     : "border border-slate-200 bg-white text-slate-800"
@@ -158,7 +158,7 @@ function MentorContent({ user }: { user: AuthUser }) {
 
           {loading && (
             <div className="flex justify-start">
-              <div className="max-w-[78%] rounded-2xl border border-slate-200 bg-white px-5 py-4 text-slate-500 shadow-sm">
+              <div className="max-w-[92%] rounded-2xl border border-slate-200 bg-white px-5 py-4 text-slate-500 shadow-sm sm:max-w-[78%]">
                 Alex AI is thinking...
               </div>
             </div>
