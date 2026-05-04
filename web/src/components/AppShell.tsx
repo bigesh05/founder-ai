@@ -59,7 +59,7 @@ export function AppShell({
 
   return (
     <div className={`app-shell grid min-h-screen ${collapsed ? "lg:grid-cols-[76px_1fr]" : "lg:grid-cols-[280px_1fr]"}`}>
-      <aside className={`border-b border-slate-200 bg-white/95 py-4 lg:border-b-0 lg:border-r lg:py-6 ${collapsed ? "px-3" : "px-4 sm:px-5"}`}>
+      <aside className={`border-r border-slate-200 bg-white/95 py-6 ${collapsed ? "px-3" : "px-5"}`}>
         <div>
           <div className={`flex items-center ${collapsed ? "justify-center" : "justify-between gap-3"}`}>
             <div className={`flex items-center ${collapsed ? "" : "gap-3"}`}>
@@ -144,7 +144,7 @@ export function AppShell({
           )}
         </div>
       </aside>
-      <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-10">{children}</main>
+      <main className="min-w-0 px-6 py-7 lg:px-10">{children}</main>
     </div>
   );
 }

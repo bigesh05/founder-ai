@@ -205,7 +205,7 @@ function AdminFounderRecords() {
                       <Tag>{founder.funding_need || "Funding pending"}</Tag>
                     </div>
                   </div>
-                  <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:min-w-80">
+                  <div className="grid min-w-80 gap-3 sm:grid-cols-2">
                     <ScoreMeter label="Readiness" value={scoreValue(founder)} />
                     <ScoreMeter label="Traction" value={founder.traction_score ?? 0} />
                   </div>
@@ -262,7 +262,7 @@ function FounderListCard({ founder, label }: { founder: Founder; label: string }
           <h2 className="mt-1 text-2xl font-black">{founder.startup_name || founder.idea || "Founder profile"}</h2>
           <p className="mt-2 max-w-3xl leading-7 text-slate-600">{founder.summary || founder.idea || "No summary saved yet."}</p>
         </div>
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:min-w-80">
+        <div className="grid min-w-80 gap-3 sm:grid-cols-2">
           <ScoreMeter label="Readiness" value={scoreValue(founder)} />
           <ScoreMeter label="Traction" value={founder.traction_score ?? 0} />
         </div>

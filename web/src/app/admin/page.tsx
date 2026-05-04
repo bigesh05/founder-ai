@@ -77,7 +77,7 @@ function AdminContent() {
         title="Programme operations"
         description="Monitor founder intake, AI review quality, investor coverage, matching health and programme progress from one operational view."
         action={
-          <div className="min-w-0 sm:min-w-56">
+          <div className="min-w-56">
             <PercentBadge label="Data completeness" value={dataHealth} />
           </div>
         }

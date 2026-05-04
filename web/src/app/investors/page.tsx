@@ -89,7 +89,7 @@ function InvestorsContent({ user }: { user: AuthUser }) {
                     <Tag>{investor.plans?.length ? `${investor.plans.length} plans` : "No plans"}</Tag>
                   </div>
                 </div>
-                <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:min-w-80">
+                <div className="grid min-w-80 gap-3 sm:grid-cols-2">
                   <PercentBadge label={isAdmin ? "Best match" : "Match"} value={bestMatch?.match_percentage ?? 0} />
                   <QuickStat label="Plans" value={investor.plans?.length ?? 0} />
                 </div>
