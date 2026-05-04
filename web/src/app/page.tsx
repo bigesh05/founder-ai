@@ -4,7 +4,7 @@ import { PublicNav } from "@/components/PublicNav";
 const rolePaths = [
   { title: "Founders", stat: "Visibility", detail: "Build a portfolio, get guidance and show investors real progress." },
   { title: "Investors", stat: "Access", detail: "Find promising early and revenue-stage startups with clearer context." },
-  { title: "Programmes", stat: "Support", detail: "Help young companies move from fundamentals to scalable growth." },
+  { title: "Programmes", stat: "Admin", detail: "Control, track, audit and verify founder and investor support across the programme." },
 ];
 
 const workflow = ["Profile", "Evaluate", "Match", "Progress"];
