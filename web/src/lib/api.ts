@@ -174,6 +174,8 @@ export const API_BASE =
   (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "");
 
 const DEFAULT_TIMEOUT_MS = 45000;
+export const BACKEND_CONNECTED_KEY = "founderai_backend_connected";
+export const BACKEND_STATUS_EVENT = "founderai:backend-status";
 
 export async function apiRequest<T>(
   path: string,
@@ -229,6 +231,18 @@ export async function warmBackend() {
   } catch {
     return false;
   }
+}
+
+export function publishBackendStatus(connected: boolean) {
+  if (typeof window === "undefined") return;
+
+  localStorage.setItem(BACKEND_CONNECTED_KEY, connected ? "true" : "false");
+  window.dispatchEvent(new CustomEvent(BACKEND_STATUS_EVENT, { detail: { connected } }));
+}
+
+export function isBackendConnected() {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(BACKEND_CONNECTED_KEY) === "true";
 }
 
 export function saveUser(user: AuthUser) {
