@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { PublicNav } from "@/components/PublicNav";
 
 export default function MissionPage() {

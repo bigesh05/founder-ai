@@ -1,27 +1,14 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiRequest, saveUser, warmBackend, type AuthUser, type UserRole } from "@/lib/api";
+import { apiRequest, saveUser, type AuthUser, type UserRole } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [connecting, setConnecting] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-
-    warmBackend().finally(() => {
-      if (active) setConnecting(false);
-    });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,11 +22,6 @@ export default function LoginPage() {
     const role = String(form.get("role") ?? "founder") as UserRole;
 
     try {
-      if (connecting) {
-        await warmBackend();
-        setConnecting(false);
-      }
-
       const user = await apiRequest<AuthUser>(
         mode === "login" ? "/auth/login" : "/auth/signup",
         {
@@ -125,18 +107,11 @@ export default function LoginPage() {
             <label className="label">Password</label>
             <input name="password" type="password" className="field" required />
           </div>
-          {connecting && (
-            <p className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold text-emerald-800">
-              Connecting to workspace... (This project is in prototype phase and uses the free version of Render server. Please wait for 1 minute; you can log in once it is connected.)
-            </p>
-          )}
           {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-          <button disabled={loading || connecting} className="w-full button-primary">
+          <button disabled={loading} className="w-full button-primary">
             {loading
               ? "Working..."
-              : connecting
-                ? "Connecting..."
-                : mode === "login"
+              : mode === "login"
                   ? "Login"
                   : "Create account"}
           </button>
