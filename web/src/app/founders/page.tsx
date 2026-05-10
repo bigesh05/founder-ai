@@ -6,8 +6,9 @@ const steps = [
   ["2", "Build startup portfolio", "Add problem, solution, customer, traction, team and funding need in one structured profile."],
   ["3", "Increase visibility", "FounderAI turns your information into clearer startup signal for programmes and investors."],
   ["4", "Use Alex AI", "Ask for help on validation, pitch, traction, funding, scaling and next steps."],
-  ["5", "Track progress", "Log traction, blockers, asks and next milestones over time."],
-  ["6", "Review investor fit", "See investors, match percentage and reasons once both sides add data."],
+  ["5", "Request mentor guidance", "Browse mentors, send a request and unlock private chat after a mentor accepts."],
+  ["6", "Track progress", "Log traction, blockers, asks and next milestones over time."],
+  ["7", "Review investor fit", "See investors, match percentage and reasons once both sides add data."],
 ];
 
 export default function FoundersMarketingPage() {
@@ -19,7 +20,7 @@ export default function FoundersMarketingPage() {
           <span className="badge">For founders</span>
           <h1 className="mt-4 text-5xl font-black leading-tight">Build visibility from idea to investment.</h1>
           <p className="mt-5 max-w-xl text-lg leading-8 text-slate-600">
-            FounderAI helps students, graduates, professionals and startup teams create a stronger portfolio, get fundamental support and prepare for the right investor conversations from ideation to revenue.
+            FounderAI helps students, graduates, professionals and startup teams create a stronger portfolio, get AI and human mentor support, and prepare for the right investor conversations from ideation to revenue.
           </p>
           <Link href="/login" className="mt-7 inline-flex button-primary">Create founder account</Link>
         </div>
@@ -40,9 +41,26 @@ export default function FoundersMarketingPage() {
 
       <section className="mx-auto max-w-7xl px-6 py-14">
         <div className="grid gap-4 md:grid-cols-4">
-          {["Portfolio builder", "AI guidance", "Progress tracking", "Investor matching"].map((item) => (
+          {["Portfolio builder", "Alex AI guidance", "Human mentors", "Progress tracking", "Investor matching"].map((item) => (
             <div key={item} className="rounded-lg border border-slate-200 bg-white p-5 text-xl font-black shadow-sm">{item}</div>
           ))}
+        </div>
+      </section>
+
+      <section className="border-t border-slate-200 bg-white px-6 py-14">
+        <div className="mx-auto grid max-w-7xl items-center gap-8 lg:grid-cols-[0.95fr_1.05fr]">
+          <div>
+            <span className="badge">Mentor support</span>
+            <h2 className="mt-4 text-4xl font-black">Get human guidance when the next step matters.</h2>
+            <p className="mt-4 max-w-xl leading-8 text-slate-600">
+              Founders can request support from mentors for pitch preparation, product direction, fundraising readiness, investor outreach and growth decisions. Contact and chat access stay private until the mentor accepts the request.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <MiniCard title="Prepare" text="Sharpen the pitch, traction proof and funding use." />
+            <MiniCard title="Navigate" text="Understand which investor conversations are worth pursuing." />
+            <MiniCard title="Improve" text="Turn mentor feedback into practical progress updates." />
+          </div>
         </div>
       </section>
     </main>
@@ -73,6 +91,15 @@ function Metric({ label, value }: { label: string; value: string }) {
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
       <p className="text-xs font-black uppercase text-slate-400">{label}</p>
       <p className="mt-1 text-2xl font-black">{value}</p>
+    </div>
+  );
+}
+
+function MiniCard({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-5">
+      <p className="text-xl font-black">{title}</p>
+      <p className="mt-2 text-sm font-bold leading-6 text-slate-600">{text}</p>
     </div>
   );
 }

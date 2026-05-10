@@ -1,4 +1,4 @@
-export type UserRole = "founder" | "investor" | "admin";
+export type UserRole = "founder" | "investor" | "mentor" | "admin";
 
 export type AuthUser = {
   id: number;
@@ -18,6 +18,7 @@ export type Founder = {
   stage?: string | null;
   experience?: string | null;
   decision?: string | null;
+  evaluation_decision?: string | null;
   score_value?: number;
   evaluation_score?: number;
   idea_score?: number;
@@ -67,6 +68,7 @@ export type Investor = {
   stage?: string | null;
   interest?: string | null;
   plans?: InvestmentPlan[];
+  request?: InvestorRequest | null;
 };
 
 export type InvestmentPlan = {
@@ -79,6 +81,80 @@ export type InvestmentPlan = {
   geography?: string | null;
   thesis?: string | null;
   interest_level?: string | null;
+};
+
+export type MentorProfile = {
+  id: number;
+  user_id: number;
+  mentor_name?: string | null;
+  role_title?: string | null;
+  company?: string | null;
+  location?: string | null;
+  bio?: string | null;
+  expertise?: string | null;
+  sectors?: string | null;
+  stages?: string | null;
+  experience_years?: string | null;
+  availability?: string | null;
+  session_style?: string | null;
+  investor_network?: string | null;
+  website?: string | null;
+  linkedin?: string | null;
+  contact_email?: string | null;
+  contact_note?: string | null;
+  contact_visible?: boolean;
+  request?: MentorRequest | null;
+};
+
+export type MentorRequest = {
+  id: number;
+  founder_user_id: number;
+  mentor_user_id: number;
+  message?: string | null;
+  status?: "Pending" | "Accepted" | "Rejected" | string;
+  mentor_response?: string | null;
+  meeting_link?: string | null;
+  founder?: Founder | null;
+  mentor?: MentorProfile | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type InvestorRequest = {
+  id: number;
+  founder_user_id: number;
+  investor_user_id: number;
+  message?: string | null;
+  status?: "Pending" | "Accepted" | "Rejected" | string;
+  investor_response?: string | null;
+  meeting_link?: string | null;
+  founder?: Founder | null;
+  investor?: Investor | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type DirectChatUser = AuthUser & {
+  display_name?: string | null;
+  headline?: string | null;
+  detail?: string | null;
+  can_start_chat?: boolean;
+};
+
+export type DirectMessage = {
+  id: number;
+  conversation_id: number;
+  sender_user_id: number;
+  content: string;
+  created_at?: string | null;
+};
+
+export type DirectConversation = {
+  id: number;
+  participant?: DirectChatUser | null;
+  latest_message?: DirectMessage | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export type FounderInvestorMatch = {

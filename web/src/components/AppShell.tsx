@@ -7,12 +7,14 @@ import { clearUser, type AuthUser } from "@/lib/api";
 const roleLabels: Record<AuthUser["role"], string> = {
   founder: "Founder workspace",
   investor: "Investor workspace",
+  mentor: "Mentor workspace",
   admin: "Programme admin",
 };
 
 const roleCopy: Record<AuthUser["role"], string> = {
   founder: "Build, evaluate, match, progress.",
   investor: "Review better-fit founder signal.",
+  mentor: "Guide founders and bridge investor conversations.",
   admin: "Operate the full programme layer.",
 };
 
@@ -33,16 +35,36 @@ export function AppShell({
           { label: "Admin command center", href: "/admin" },
           { label: "Founder records", href: "/dashboard" },
           { label: "Investor records", href: "/investors" },
+          { label: "Mentor records", href: "/mentors" },
           { label: "Matching board", href: "/opportunities" },
         ]
+      : user.role === "mentor"
+        ? [
+            { label: "Dashboard", href: "/dashboard" },
+            { label: "Profile", href: "/profile" },
+            { label: "Founder directory", href: "/founder-directory" },
+            { label: "Investor directory", href: "/investors" },
+            { label: "Matching board", href: "/opportunities" },
+            { label: "Founder requests", href: "/mentor-requests" },
+            { label: "Chat", href: "/chat" },
+            { label: "Alex AI", href: "/mentor" },
+          ]
       : [
           { label: "Dashboard", href: "/dashboard" },
           { label: user.role === "founder" ? "Profile & evaluation" : "Profile", href: "/profile" },
           ...(user.role === "founder" ? [{ label: "Progress updates", href: "/progress" }] : []),
+          { label: "Chat", href: "/chat" },
           { label: "Alex AI", href: "/mentor" },
           ...(user.role === "founder"
-            ? [{ label: "Investor directory", href: "/investors" }]
-            : [{ label: "Founder opportunities", href: "/opportunities" }]),
+            ? [
+                { label: "Investor directory", href: "/investors" },
+                { label: "Mentors", href: "/mentors" },
+              ]
+            : [
+                { label: "Founder opportunities", href: "/opportunities" },
+                { label: "Founder requests", href: "/investor-requests" },
+                { label: "Mentors", href: "/mentors" },
+              ]),
         ];
 
   function signOut() {

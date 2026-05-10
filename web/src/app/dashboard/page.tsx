@@ -9,6 +9,8 @@ import {
   type AuthUser,
   type Founder,
   type FounderInvestorMatch,
+  type Investor,
+  type MentorRequest,
   type ProgressUpdate,
 } from "@/lib/api";
 
@@ -25,6 +27,7 @@ export default function DashboardPage() {
 function DashboardContent({ user }: { user: AuthUser }) {
   if (user.role === "founder") return <FounderCommandCenter user={user} />;
   if (user.role === "admin") return <AdminFounderRecords />;
+  if (user.role === "mentor") return <MentorCommandCenter user={user} />;
   return <InvestorCommandCenter user={user} />;
 }
 
@@ -147,6 +150,64 @@ function InvestorCommandCenter({ user }: { user: AuthUser }) {
   );
 }
 
+function MentorCommandCenter({ user }: { user: AuthUser }) {
+  const [founders, setFounders] = useState<Founder[]>([]);
+  const [investors, setInvestors] = useState<Investor[]>([]);
+  const [requests, setRequests] = useState<MentorRequest[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    apiRequest<Founder[]>("/founders")
+      .then((data) => setFounders(data ?? []))
+      .catch((err) => setError(err.message));
+    apiRequest<Investor[]>("/investors")
+      .then((data) => setInvestors(data ?? []))
+      .catch(() => setInvestors([]));
+    apiRequest<{ requests: MentorRequest[] }>("/mentor-requests")
+      .then((data) => setRequests(data.requests ?? []))
+      .catch(() => setRequests([]));
+  }, []);
+
+  const pending = requests.filter((request) => request.status === "Pending").length;
+  const accepted = requests.filter((request) => request.status === "Accepted").length;
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Mentor command center"
+        title={`Guide founders with the right human layer${user.full_name ? `, ${user.full_name.split(" ")[0]}` : ""}.`}
+        description="Review founder profiles, understand investor coverage and manage guidance requests from one mentor workspace."
+        action={<Link className="button-primary" href="/mentor-requests">View founder requests</Link>}
+      />
+      {error && <p className="mt-6 rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
+      <section className="mt-8 grid gap-4 md:grid-cols-4">
+        <MetricCard label="Founder profiles" value={founders.length} accent />
+        <MetricCard label="Investors visible" value={investors.length} />
+        <MetricCard label="Pending requests" value={pending} accent />
+        <MetricCard label="Accepted founders" value={accepted} />
+      </section>
+      <section className="mt-8 grid gap-6 xl:grid-cols-[1fr_1fr]">
+        <div className="panel p-6">
+          <p className="text-sm font-bold uppercase text-slate-400">Founder support</p>
+          <h2 className="mt-2 text-2xl font-black">Find founders to guide</h2>
+          <p className="mt-2 leading-7 text-slate-600">
+            Review founder profiles, spot gaps and help them prepare for the right investor conversations.
+          </p>
+          <Link className="mt-5 inline-flex button-secondary" href="/founder-directory">Open founder directory</Link>
+        </div>
+        <div className="panel p-6">
+          <p className="text-sm font-bold uppercase text-slate-400">Investor bridge</p>
+          <h2 className="mt-2 text-2xl font-black">Understand investor fit</h2>
+          <p className="mt-2 leading-7 text-slate-600">
+            Browse investor profiles and use your judgement to suggest the most relevant outreach paths for founders.
+          </p>
+          <Link className="mt-5 inline-flex button-secondary" href="/investors">Open investor directory</Link>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function AdminFounderRecords() {
   const [founders, setFounders] = useState<Founder[]>([]);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -237,7 +298,7 @@ function FounderSummaryCard({ founder }: { founder: Founder }) {
             {founder.summary || founder.idea || "Add a sharper idea summary so investors and mentors can understand the opportunity quickly."}
           </p>
         </div>
-        <StatusPill value={founder.decision || "Pending"} />
+        <StatusPill value={founder.evaluation_decision || founder.decision || "Not evaluated yet"} />
       </div>
       <div className="mt-6 grid gap-3 md:grid-cols-3">
         <Snapshot label="Stage" value={founder.stage} />
@@ -308,7 +369,7 @@ function FounderFullRecord({ founder }: { founder: Founder }) {
             <ScoreMeter label="Investor readiness" value={founder.investment_readiness_score ?? 0} />
           </div>
           <div className="mt-4 grid gap-3">
-            <Detail label="Decision" value={founder.decision || "Pending"} />
+            <Detail label="Decision" value={founder.evaluation_decision || founder.decision || "Not evaluated yet"} />
             <Detail label="Strengths" value={founder.strengths} />
             <Detail label="Risks" value={founder.risks} />
             <Detail label="Next steps" value={founder.next_steps} />

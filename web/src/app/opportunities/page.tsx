@@ -27,7 +27,7 @@ const initialFilters: Filters = {
 
 export default function OpportunitiesPage() {
   return (
-    <RequireUser roles={["investor", "admin"]}>
+    <RequireUser roles={["investor", "mentor", "admin"]}>
       {(user) => <OpportunitiesContent user={user} />}
     </RequireUser>
   );
@@ -39,6 +39,7 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
   const [savedMatches, setSavedMatches] = useState<SavedMatch[]>([]);
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [error, setError] = useState("");
+  const [openMatchKey, setOpenMatchKey] = useState<string | null>(null);
 
   useEffect(() => {
     const path = user.role === "investor" ? `/matches?user_id=${user.id}` : "/matches";
@@ -117,8 +118,18 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
     <div>
       <PageHeader
         eyebrow="Matching board"
-        title={user.role === "admin" ? "Founder-investor match evaluation" : "Founder opportunities"}
-        description="This page is only for combined founder-investor fit: match percentage, investment thesis alignment, concerns and preparation."
+        title={
+          user.role === "admin"
+            ? "Founder-investor match evaluation"
+            : user.role === "mentor"
+              ? "Founder-investor matching board"
+              : "Founder opportunities"
+        }
+        description={
+          user.role === "mentor"
+            ? "Review which founders fit which investors so you can guide better outreach and introduction decisions."
+            : "This page is only for combined founder-investor fit: match percentage, investment thesis alignment, concerns and preparation."
+        }
       />
       {error && <p className="mt-6 rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
 
@@ -140,15 +151,17 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
           <SelectFilter label="Min readiness" value={filters.minReadiness} onChange={(value) => setFilters((current) => ({ ...current, minReadiness: value }))} options={["", "5", "7", "9"]} />
           <SelectFilter label="Min match" value={filters.minMatch} onChange={(value) => setFilters((current) => ({ ...current, minMatch: value }))} options={["", "40", "60", "80"]} suffix="%" />
         </div>
-        <label className="mt-4 flex items-center gap-3 text-sm font-bold text-slate-700">
-          <input
-            type="checkbox"
-            checked={filters.savedOnly}
-            onChange={(event) => setFilters((current) => ({ ...current, savedOnly: event.target.checked }))}
-            className="h-4 w-4 accent-teal-700"
-          />
-          Show shortlist only ({savedMatches.length})
-        </label>
+        {user.role !== "mentor" && (
+          <label className="mt-4 flex items-center gap-3 text-sm font-bold text-slate-700">
+            <input
+              type="checkbox"
+              checked={filters.savedOnly}
+              onChange={(event) => setFilters((current) => ({ ...current, savedOnly: event.target.checked }))}
+              className="h-4 w-4 accent-teal-700"
+            />
+            Show shortlist only ({savedMatches.length})
+          </label>
+        )}
       </section>
 
       <div className="mt-8 space-y-6">
@@ -163,8 +176,95 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
           <article key={matchKey(founder, match, index)} className="panel overflow-hidden">
             {(() => {
               const savedMatch = match ? savedByKey.get(matchKeyFromMatch(match)) : undefined;
+              const rowKey = matchKey(founder, match, index);
+              const detailsOpen = openMatchKey === rowKey;
+
+              if (user.role === "admin" || user.role === "mentor") {
+                return (
+                  <>
+                    <div className="grid gap-5 p-6 xl:grid-cols-[1.1fr_1.1fr_180px_160px] xl:items-center">
+                      <div>
+                        <p className="text-sm font-bold uppercase text-slate-400">Founder</p>
+                        <h2 className="mt-1 text-2xl font-black">{founder.startup_name || founder.idea || "Founder profile"}</h2>
+                        <p className="mt-2 text-sm font-bold text-slate-500">
+                          {[founder.industry, founder.stage, founder.funding_need].filter(Boolean).join(" · ") || "Profile details pending"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold uppercase text-slate-400">Investor</p>
+                        <h3 className="mt-1 text-2xl font-black">
+                          {match?.investor?.firm || match?.investor?.name || "Investor profile"}
+                        </h3>
+                        <p className="mt-2 text-sm font-bold text-slate-500">{match?.plan?.plan_name || "No investment plan added"}</p>
+                      </div>
+                      <PercentBadge label="Match" value={match?.match_percentage ?? 0} />
+                      <button
+                        onClick={() => setOpenMatchKey(detailsOpen ? null : rowKey)}
+                        className="button-secondary px-3 py-2 text-sm"
+                      >
+                        {detailsOpen ? "Hide details" : "View details"}
+                      </button>
+                    </div>
+
+                    {detailsOpen && (
+                      <div className="border-t border-slate-200">
+                        <div className="grid gap-0 xl:grid-cols-[0.9fr_1.1fr_0.9fr]">
+                          <section className="border-b border-slate-200 p-6 xl:border-b-0 xl:border-r">
+                            <p className="text-sm font-bold uppercase text-slate-400">Founder signal</p>
+                            <h2 className="mt-2 text-2xl font-black">{founder.startup_name || founder.idea || "Founder profile"}</h2>
+                            <p className="mt-2 leading-7 text-slate-600">{founder.summary || founder.idea || "No founder summary saved yet."}</p>
+                            <div className="mt-5 grid gap-3">
+                              <Snapshot label="Founder" value={founder.founder_name} />
+                              <Snapshot label="Sector / stage" value={`${founder.industry || "-"} · ${founder.stage || "-"}`} />
+                              <Snapshot label="Funding need" value={founder.funding_need} />
+                              <ScoreMeter label="Investor readiness" value={founder.investment_readiness_score ?? founder.score_value ?? 0} />
+                            </div>
+                          </section>
+
+                          <section className="border-b border-slate-200 bg-slate-50 p-6 xl:border-b-0 xl:border-r">
+                            <p className="text-sm font-bold uppercase text-slate-400">Combined match evaluation</p>
+                            <div className="mt-4 grid gap-4 md:grid-cols-[180px_1fr]">
+                              <PercentBadge label="Match" value={match?.match_percentage ?? 0} />
+                              <div className="rounded-lg border border-emerald-100 bg-white p-4">
+                                <p className="text-sm font-black text-emerald-800">{match?.decision ?? "Match not calculated"}</p>
+                                <p className="mt-2 leading-7 text-slate-700">
+                                  {match?.reason ?? "Add an investment plan to calculate stronger matching."}
+                                </p>
+                              </div>
+                            </div>
+                            <MatchBreakdown categories={match?.match_categories} />
+                            <div className="mt-5 grid gap-3 md:grid-cols-2">
+                              <Detail label="Why this match?" value={match?.reasons?.join("\n")} />
+                              <Detail label="How to improve this match" value={match?.improvement_tips?.join("\n") || match?.founder_preparation?.join("\n")} />
+                              <Detail label="Investor concerns" value={match?.investor_concerns?.join("\n")} />
+                              <Detail label="Intro angle" value={match?.intro_angle} />
+                            </div>
+                          </section>
+
+                          <section className="p-6">
+                            <p className="text-sm font-bold uppercase text-slate-400">Investor signal</p>
+                            <h3 className="mt-2 text-2xl font-black">
+                              {match?.investor?.firm || match?.investor?.name || "Investor profile"}
+                            </h3>
+                            <p className="mt-2 leading-7 text-slate-600">{match?.investor?.bio || "No investor bio saved yet."}</p>
+                            <div className="mt-5 grid gap-3">
+                              <Snapshot label="Investor" value={match?.investor?.name} />
+                              <Snapshot label="Role / location" value={`${match?.investor?.role_title || "-"} · ${match?.investor?.location || "-"}`} />
+                              <Snapshot label="Plan" value={match?.plan?.plan_name || "No plan added"} />
+                              <Snapshot label="Thesis" value={match?.plan?.thesis || "No thesis saved"} />
+                              <Snapshot label="Focus" value={`${match?.plan?.sectors || "-"} · ${match?.plan?.stages || "-"}`} />
+                              <Snapshot label="Ticket / geography" value={`${match?.plan?.ticket_min || "-"} to ${match?.plan?.ticket_max || "-"} · ${match?.plan?.geography || "-"}`} />
+                            </div>
+                          </section>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              }
+
               return (
-            <div className={`grid gap-0 ${user.role === "admin" ? "xl:grid-cols-[0.9fr_1.1fr_0.9fr]" : "xl:grid-cols-[0.95fr_1.05fr]"}`}>
+            <div className="grid gap-0 xl:grid-cols-[0.95fr_1.05fr]">
               <section className="border-b border-slate-200 p-6 xl:border-b-0 xl:border-r">
                 <p className="text-sm font-bold uppercase text-slate-400">Founder signal</p>
                 <h2 className="mt-2 text-2xl font-black">{founder.startup_name || founder.idea || "Founder profile"}</h2>
@@ -232,23 +332,6 @@ function OpportunitiesContent({ user }: { user: AuthUser }) {
                 )}
               </section>
 
-              {user.role === "admin" && (
-                <section className="p-6">
-                  <p className="text-sm font-bold uppercase text-slate-400">Investor signal</p>
-                  <h3 className="mt-2 text-2xl font-black">
-                    {match?.investor?.firm || match?.investor?.name || "Investor profile"}
-                  </h3>
-                  <p className="mt-2 leading-7 text-slate-600">{match?.investor?.bio || "No investor bio saved yet."}</p>
-                  <div className="mt-5 grid gap-3">
-                    <Snapshot label="Investor" value={match?.investor?.name} />
-                    <Snapshot label="Role / location" value={`${match?.investor?.role_title || "-"} · ${match?.investor?.location || "-"}`} />
-                    <Snapshot label="Plan" value={match?.plan?.plan_name || "No plan added"} />
-                    <Snapshot label="Thesis" value={match?.plan?.thesis || "No thesis saved"} />
-                    <Snapshot label="Focus" value={`${match?.plan?.sectors || "-"} · ${match?.plan?.stages || "-"}`} />
-                    <Snapshot label="Ticket / geography" value={`${match?.plan?.ticket_min || "-"} to ${match?.plan?.ticket_max || "-"} · ${match?.plan?.geography || "-"}`} />
-                  </div>
-                </section>
-              )}
             </div>
               );
             })()}

@@ -80,7 +80,7 @@ export default function LoginPage() {
         </div>
         <h1 className="text-3xl font-black">Access your workspace</h1>
         <p className="mt-2 text-slate-600">
-          Login or create a founder, investor or admin prototype account.
+          Login or create a founder, investor, mentor or admin prototype account.
         </p>
 
         <div className="mt-6 grid grid-cols-2 rounded-lg bg-slate-100 p-1">
@@ -110,6 +110,7 @@ export default function LoginPage() {
                 <select name="role" className="field">
                   <option value="founder">Founder</option>
                   <option value="investor">Investor</option>
+                  <option value="mentor">Mentor</option>
                   <option value="admin">Admin</option>
                 </select>
               </div>

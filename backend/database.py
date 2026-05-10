@@ -71,7 +71,7 @@ class AppUser(Base):
     email = Column(String, nullable=False, index=True)
     full_name = Column(String)
     password_hash = Column(String, nullable=False)
-    role = Column(String, nullable=False)  # founder / investor / admin
+    role = Column(String, nullable=False)  # founder / investor / mentor / admin
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -159,6 +159,66 @@ class InvestmentPlan(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class MentorProfile(Base):
+    __tablename__ = "mentor_profiles"
+    __table_args__ = (UniqueConstraint("user_id", name="uq_mentor_profiles_user_id"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    mentor_name = Column(String)
+    role_title = Column(String)
+    company = Column(String)
+    location = Column(String)
+    bio = Column(Text)
+    expertise = Column(Text)
+    sectors = Column(String)
+    stages = Column(String)
+    experience_years = Column(String)
+    availability = Column(String)
+    session_style = Column(String)
+    investor_network = Column(Text)
+    website = Column(String)
+    linkedin = Column(String)
+    contact_email = Column(String)
+    contact_note = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class MentorRequest(Base):
+    __tablename__ = "mentor_requests"
+    __table_args__ = (
+        UniqueConstraint("founder_user_id", "mentor_user_id", name="uq_mentor_requests_founder_mentor"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    founder_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    mentor_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    message = Column(Text)
+    status = Column(String, default="Pending")
+    mentor_response = Column(Text)
+    meeting_link = Column(String)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class InvestorRequest(Base):
+    __tablename__ = "investor_requests"
+    __table_args__ = (
+        UniqueConstraint("founder_user_id", "investor_user_id", name="uq_investor_requests_founder_investor"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    founder_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    investor_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    message = Column(Text)
+    status = Column(String, default="Pending")
+    investor_response = Column(Text)
+    meeting_link = Column(String)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class ProgressUpdate(Base):
     __tablename__ = "progress_updates"
 
@@ -203,6 +263,29 @@ class ChatMessage(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
     role = Column(String, nullable=False)
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class DirectConversation(Base):
+    __tablename__ = "direct_conversations"
+    __table_args__ = (
+        UniqueConstraint("user_one_id", "user_two_id", name="uq_direct_conversations_pair"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_one_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    user_two_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class DirectMessage(Base):
+    __tablename__ = "direct_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    conversation_id = Column(Integer, ForeignKey("direct_conversations.id"), nullable=False, index=True)
+    sender_user_id = Column(Integer, ForeignKey("app_users.id"), nullable=False, index=True)
     content = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

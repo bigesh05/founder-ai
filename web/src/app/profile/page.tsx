@@ -7,11 +7,20 @@ import { apiRequest, type AuthUser, type InvestmentPlan } from "@/lib/api";
 
 type FounderProfile = Record<string, string | number | null>;
 type InvestorProfile = Record<string, string | null>;
+type MentorProfile = Record<string, string | null>;
 
 export default function ProfilePage() {
   return (
     <RequireUser>
-      {(user) => (user.role === "investor" ? <InvestorProfilePage user={user} /> : <FounderProfilePage user={user} />)}
+      {(user) =>
+        user.role === "investor" ? (
+          <InvestorProfilePage user={user} />
+        ) : user.role === "mentor" ? (
+          <MentorProfilePage user={user} />
+        ) : (
+          <FounderProfilePage user={user} />
+        )
+      }
     </RequireUser>
   );
 }
@@ -349,6 +358,121 @@ function InvestorProfileView({ profile }: { profile: InvestorProfile }) {
         <Info label="Location" value={text(profile, "location", "-")} />
         <Info label="Website" value={text(profile, "website", "-")} />
         <Info label="Signal" value="Visible to matched founders" />
+      </div>
+    </section>
+  );
+}
+
+function MentorProfilePage({ user }: { user: AuthUser }) {
+  const [profile, setProfile] = useState<MentorProfile | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    const data = await apiRequest<{ profile: MentorProfile | null }>(`/users/${user.id}/mentor-profile`);
+    setProfile(data.profile);
+    setEditing(!data.profile);
+  }, [user.id]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = Object.fromEntries(new FormData(event.currentTarget));
+    await apiRequest(`/users/${user.id}/mentor-profile`, { method: "PUT", body: JSON.stringify(form) });
+    setMessage("Mentor profile saved.");
+    setEditing(false);
+    await load();
+  }
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Mentor workspace"
+        title="Mentor profile"
+        description="This is the public expert profile founders can review before requesting guidance. Contact details stay hidden until you accept a request."
+        action={
+          profile && !editing ? (
+            <button onClick={() => setEditing(true)} className="button-primary">Edit profile</button>
+          ) : null
+        }
+      />
+      {message && <p className="mt-6 rounded-lg bg-teal-50 p-3 text-teal-800">{message}</p>}
+
+      {!editing && profile && <MentorProfileView profile={profile} />}
+
+      {!editing && !profile && (
+        <div className="mt-8">
+          <EmptyState
+            title="Create your mentor profile"
+            text="Add your expertise, availability and contact method so founders can request guidance."
+            action={<button onClick={() => setEditing(true)} className="button-primary">Create mentor profile</button>}
+          />
+        </div>
+      )}
+
+      {editing && (
+        <form onSubmit={saveProfile} className="mt-8 grid gap-6">
+          <Section title="Mentor basics">
+            <Field name="mentor_name" label="Name" defaultValue={text(profile, "mentor_name", user.full_name ?? "")} />
+            <Field name="role_title" label="Role / title" defaultValue={text(profile, "role_title")} />
+            <Field name="company" label="Company / organisation" defaultValue={text(profile, "company")} />
+            <Field name="location" label="Location" defaultValue={text(profile, "location")} />
+            <Field name="website" label="Website" defaultValue={text(profile, "website")} />
+            <Field name="linkedin" label="LinkedIn" defaultValue={text(profile, "linkedin")} />
+          </Section>
+          <Section title="Expertise">
+            <TextArea name="bio" label="Mentor bio" defaultValue={text(profile, "bio")} />
+            <TextArea name="expertise" label="Expertise areas" defaultValue={text(profile, "expertise")} />
+            <Field name="sectors" label="Sectors you support" defaultValue={text(profile, "sectors")} />
+            <Field name="stages" label="Startup stages you support" defaultValue={text(profile, "stages")} />
+            <Field name="experience_years" label="Years of experience" defaultValue={text(profile, "experience_years")} />
+            <Field name="availability" label="Availability" defaultValue={text(profile, "availability")} />
+          </Section>
+          <Section title="Contact after acceptance">
+            <Field name="session_style" label="Session style" defaultValue={text(profile, "session_style")} />
+            <Field name="contact_email" label="Contact email" defaultValue={text(profile, "contact_email")} />
+            <TextArea name="investor_network" label="Investor network / introduction support" defaultValue={text(profile, "investor_network")} />
+            <TextArea name="contact_note" label="Contact note" defaultValue={text(profile, "contact_note")} />
+          </Section>
+          <div className="flex gap-3">
+            <button className="button-primary w-fit">Save profile</button>
+            {profile && <button type="button" onClick={() => setEditing(false)} className="button-secondary">Cancel</button>}
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function MentorProfileView({ profile }: { profile: MentorProfile }) {
+  return (
+    <section className="mt-8 grid gap-6">
+      <div className="panel p-6">
+        <p className="text-sm font-bold uppercase text-slate-400">{text(profile, "role_title", "Mentor")}</p>
+        <h2 className="mt-1 text-3xl font-black">{text(profile, "mentor_name", "Mentor profile")}</h2>
+        <p className="mt-3 max-w-3xl leading-7 text-slate-600">{text(profile, "bio", "No bio saved yet.")}</p>
+        <div className="mt-6 grid gap-3 md:grid-cols-4">
+          <Info label="Company" value={text(profile, "company", "-")} />
+          <Info label="Location" value={text(profile, "location", "-")} />
+          <Info label="Availability" value={text(profile, "availability", "-")} />
+          <Info label="Experience" value={text(profile, "experience_years", "-")} />
+        </div>
+      </div>
+      <div className="panel p-6">
+        <h3 className="text-2xl font-black">Support profile</h3>
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          <Info label="Expertise" value={text(profile, "expertise", "-")} />
+          <Info label="Sectors" value={text(profile, "sectors", "-")} />
+          <Info label="Stages" value={text(profile, "stages", "-")} />
+          <Info label="Session style" value={text(profile, "session_style", "-")} />
+          <Info label="Investor network support" value={text(profile, "investor_network", "-")} />
+          <Info label="Contact email" value={text(profile, "contact_email", "-")} />
+          <Info label="Contact note" value={text(profile, "contact_note", "-")} />
+        </div>
       </div>
     </section>
   );

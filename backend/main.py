@@ -12,9 +12,10 @@ from dotenv import load_dotenv
 from backend.database import Base, engine, ensure_schema_updates
 from backend.database import SessionLocal
 from fastapi import Depends
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 import re
-from backend.database import AppUser, ChatMessage, FounderProfile, InvestmentPlan, InvestorProfile, ProgressUpdate, SavedMatch
+from backend.database import AppUser, ChatMessage, DirectConversation, DirectMessage, FounderProfile, InvestmentPlan, InvestorProfile, InvestorRequest, MentorProfile, MentorRequest, ProgressUpdate, SavedMatch
 import json
 
 load_dotenv()
@@ -92,6 +93,47 @@ class InvestmentPlanRequest(BaseModel):
     interest_level: str | None = None
 
 
+class MentorProfileRequest(BaseModel):
+    mentor_name: str | None = None
+    role_title: str | None = None
+    company: str | None = None
+    location: str | None = None
+    bio: str | None = None
+    expertise: str | None = None
+    sectors: str | None = None
+    stages: str | None = None
+    experience_years: str | None = None
+    availability: str | None = None
+    session_style: str | None = None
+    investor_network: str | None = None
+    website: str | None = None
+    linkedin: str | None = None
+    contact_email: str | None = None
+    contact_note: str | None = None
+
+
+class MentorRequestCreate(BaseModel):
+    mentor_user_id: int
+    message: str | None = None
+
+
+class MentorRequestUpdate(BaseModel):
+    status: str
+    mentor_response: str | None = None
+    meeting_link: str | None = None
+
+
+class InvestorRequestCreate(BaseModel):
+    investor_user_id: int
+    message: str | None = None
+
+
+class InvestorRequestUpdate(BaseModel):
+    status: str
+    investor_response: str | None = None
+    meeting_link: str | None = None
+
+
 class ProgressUpdateRequest(BaseModel):
     title: str | None = None
     traction: str | None = None
@@ -105,6 +147,14 @@ class ChatRequest(BaseModel):
     user_input: str
     user_id: int | None = None
     role: str | None = None
+
+
+class DirectConversationRequest(BaseModel):
+    participant_user_id: int
+
+
+class DirectMessageRequest(BaseModel):
+    content: str
 
 
 class SavedMatchRequest(BaseModel):
@@ -126,7 +176,7 @@ class AdminFounderReviewRequest(BaseModel):
     evaluation_decision: str | None = None
 
 
-VALID_ROLES = {"founder", "investor", "admin"}
+VALID_ROLES = {"founder", "investor", "mentor", "admin"}
 
 
 def normalize_email(email):
@@ -320,9 +370,9 @@ def investment_plan_public_payload(plan):
     )
 
 
-def investor_public_payload(profile, plans):
+def investor_public_payload(profile, plans, request=None):
     primary_plan = plans[0] if plans else None
-    return {
+    payload = {
         "id": profile.id,
         "user_id": profile.user_id,
         "name": profile.investor_name,
@@ -336,6 +386,75 @@ def investor_public_payload(profile, plans):
         "interest": primary_plan.interest_level if primary_plan else "",
         "plans": [investment_plan_public_payload(plan) for plan in plans],
     }
+    payload["request"] = investor_request_payload(request) if request else None
+    return payload
+
+
+def investor_request_payload(request, founder=None, investor=None, plans=None):
+    payload = {
+        "id": request.id,
+        "founder_user_id": request.founder_user_id,
+        "investor_user_id": request.investor_user_id,
+        "message": request.message,
+        "status": request.status or "Pending",
+        "investor_response": request.investor_response,
+        "meeting_link": request.meeting_link,
+        "created_at": request.created_at,
+        "updated_at": request.updated_at,
+    }
+    if founder:
+        payload["founder"] = founder_public_payload(founder)
+    if investor:
+        payload["investor"] = investor_public_payload(investor, plans or [])
+    return payload
+
+
+def mentor_profile_payload(profile, include_contact=False, request=None):
+    payload = model_payload(
+        profile,
+        [
+            "user_id",
+            "mentor_name",
+            "role_title",
+            "company",
+            "location",
+            "bio",
+            "expertise",
+            "sectors",
+            "stages",
+            "experience_years",
+            "availability",
+            "session_style",
+            "investor_network",
+            "website",
+            "linkedin",
+        ],
+    )
+    payload["request"] = mentor_request_payload(request) if request else None
+    payload["contact_visible"] = include_contact
+    if include_contact:
+        payload["contact_email"] = profile.contact_email
+        payload["contact_note"] = profile.contact_note
+    return payload
+
+
+def mentor_request_payload(request, founder=None, mentor=None, include_contact=False):
+    payload = {
+        "id": request.id,
+        "founder_user_id": request.founder_user_id,
+        "mentor_user_id": request.mentor_user_id,
+        "message": request.message,
+        "status": request.status or "Pending",
+        "mentor_response": request.mentor_response,
+        "meeting_link": request.meeting_link,
+        "created_at": request.created_at,
+        "updated_at": request.updated_at,
+    }
+    if founder:
+        payload["founder"] = founder_public_payload(founder)
+    if mentor:
+        payload["mentor"] = mentor_profile_payload(mentor, include_contact=include_contact)
+    return payload
 
 
 def progress_update_payload(update):
@@ -359,6 +478,133 @@ def get_user_or_404(user_id, db):
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return user
+
+
+def direct_pair(user_id: int, participant_user_id: int):
+    if user_id == participant_user_id:
+        raise HTTPException(status_code=400, detail="You cannot create a chat with yourself")
+    return tuple(sorted([user_id, participant_user_id]))
+
+
+def user_display_payload(user, db: Session):
+    payload = user_payload(user)
+    if user.role == "founder":
+        profile = db.query(FounderProfile).filter(FounderProfile.user_id == user.id).first()
+        payload["display_name"] = profile.startup_name or profile.founder_name or user.full_name or user.email if profile else user.full_name or user.email
+        payload["headline"] = "Founder"
+        payload["detail"] = profile.industry if profile else None
+    elif user.role == "investor":
+        profile = db.query(InvestorProfile).filter(InvestorProfile.user_id == user.id).first()
+        payload["display_name"] = profile.firm or profile.investor_name or user.full_name or user.email if profile else user.full_name or user.email
+        payload["headline"] = "Investor"
+        payload["detail"] = profile.role_title if profile else None
+    elif user.role == "mentor":
+        profile = db.query(MentorProfile).filter(MentorProfile.user_id == user.id).first()
+        payload["display_name"] = profile.mentor_name or user.full_name or user.email if profile else user.full_name or user.email
+        payload["headline"] = "Mentor"
+        payload["detail"] = profile.role_title if profile else None
+    else:
+        payload["display_name"] = user.full_name or user.email
+        payload["headline"] = "Admin"
+        payload["detail"] = None
+    return payload
+
+
+def accepted_mentor_request_exists(founder_user_id: int, mentor_user_id: int, db: Session):
+    return (
+        db.query(MentorRequest)
+        .filter(
+            MentorRequest.founder_user_id == founder_user_id,
+            MentorRequest.mentor_user_id == mentor_user_id,
+            MentorRequest.status == "Accepted",
+        )
+        .first()
+        is not None
+    )
+
+
+def accepted_investor_request_exists(founder_user_id: int, investor_user_id: int, db: Session):
+    return (
+        db.query(InvestorRequest)
+        .filter(
+            InvestorRequest.founder_user_id == founder_user_id,
+            InvestorRequest.investor_user_id == investor_user_id,
+            InvestorRequest.status == "Accepted",
+        )
+        .first()
+        is not None
+    )
+
+
+def can_start_direct_chat(current_user, participant, db: Session):
+    if current_user.role == "admin" or participant.role == "admin":
+        return False
+
+    pair = {current_user.role, participant.role}
+    if current_user.role == "mentor" and participant.role in {"founder", "investor"}:
+        return True
+    if current_user.role == "investor" and participant.role == "mentor":
+        return True
+    if current_user.role == "investor" and participant.role == "founder":
+        return accepted_investor_request_exists(participant.id, current_user.id, db)
+    if current_user.role == "founder" and participant.role == "mentor":
+        return accepted_mentor_request_exists(current_user.id, participant.id, db)
+    if current_user.role == "founder" and participant.role == "investor":
+        return accepted_investor_request_exists(current_user.id, participant.id, db)
+    return False
+
+
+def can_view_direct_conversation(current_user, participant, db: Session):
+    if current_user.role == "admin" or participant.role == "admin":
+        return False
+
+    pair = {current_user.role, participant.role}
+    if pair == {"founder", "investor"}:
+        founder_id = current_user.id if current_user.role == "founder" else participant.id
+        investor_id = current_user.id if current_user.role == "investor" else participant.id
+        return accepted_investor_request_exists(founder_id, investor_id, db)
+
+    return pair in [{"founder", "mentor"}, {"investor", "mentor"}]
+
+
+def require_conversation_participant(conversation, current_user):
+    if current_user.id not in {conversation.user_one_id, conversation.user_two_id}:
+        raise HTTPException(status_code=403, detail="You do not have access to this chat")
+
+
+def require_conversation_visible(conversation, current_user, db: Session):
+    participant_id = conversation.user_two_id if conversation.user_one_id == current_user.id else conversation.user_one_id
+    participant = get_user_or_404(participant_id, db)
+    if not can_view_direct_conversation(current_user, participant, db):
+        raise HTTPException(status_code=403, detail="This chat is not available yet")
+
+
+def direct_message_payload(message):
+    return {
+        "id": message.id,
+        "conversation_id": message.conversation_id,
+        "sender_user_id": message.sender_user_id,
+        "content": message.content,
+        "created_at": message.created_at,
+    }
+
+
+def direct_conversation_payload(conversation, current_user, db: Session):
+    participant_id = conversation.user_two_id if conversation.user_one_id == current_user.id else conversation.user_one_id
+    participant = db.query(AppUser).filter(AppUser.id == participant_id).first()
+    latest = (
+        db.query(DirectMessage)
+        .filter(DirectMessage.conversation_id == conversation.id)
+        .order_by(DirectMessage.created_at.desc(), DirectMessage.id.desc())
+        .first()
+    )
+    return {
+        "id": conversation.id,
+        "participant": user_display_payload(participant, db) if participant else None,
+        "latest_message": direct_message_payload(latest) if latest else None,
+        "created_at": conversation.created_at,
+        "updated_at": conversation.updated_at,
+    }
 
 
 def extract_ai_content(result):
@@ -983,7 +1229,7 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     email = normalize_email(payload.email)
 
     if payload.role not in VALID_ROLES:
-        raise HTTPException(status_code=400, detail="Role must be founder, investor, or admin")
+        raise HTTPException(status_code=400, detail="Role must be founder, investor, mentor, or admin")
     if payload.role == "admin" and not ALLOW_ADMIN_SIGNUP:
         raise HTTPException(status_code=403, detail="Admin signup is disabled")
     if len(payload.password) < 8:
@@ -1172,6 +1418,43 @@ def create_investment_plan(
     }
 
 
+@app.get("/users/{user_id}/mentor-profile")
+def get_mentor_profile(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
+    get_user_or_404(user_id, db)
+    profile = db.query(MentorProfile).filter(MentorProfile.user_id == user_id).first()
+    return {"profile": None if not profile else mentor_profile_payload(profile, include_contact=True)}
+
+
+@app.put("/users/{user_id}/mentor-profile")
+def save_mentor_profile(
+    user_id: int,
+    payload: MentorProfileRequest,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_self_or_admin(user_id, current_user)
+    require_roles(current_user, {"mentor", "admin"})
+    get_user_or_404(user_id, db)
+    profile = db.query(MentorProfile).filter(MentorProfile.user_id == user_id).first()
+    data = payload.model_dump()
+
+    if profile:
+        for key, value in data.items():
+            setattr(profile, key, value)
+    else:
+        profile = MentorProfile(user_id=user_id, **data)
+        db.add(profile)
+
+    db.commit()
+    db.refresh(profile)
+    return {"profile": mentor_profile_payload(profile, include_contact=True)}
+
+
 @app.get("/chat")
 def chat(
     user_input: str,
@@ -1212,6 +1495,117 @@ def clear_chat_history(
     return {"deleted": True}
 
 
+@app.get("/direct-chat/contacts")
+def get_direct_chat_contacts(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "investor", "mentor"})
+    users = db.query(AppUser).filter(AppUser.id != current_user.id, AppUser.role != "admin").all()
+    contacts = []
+    for user in users:
+        allowed = can_start_direct_chat(current_user, user, db)
+        if allowed:
+            payload = user_display_payload(user, db)
+            payload["can_start_chat"] = True
+            contacts.append(payload)
+    return {"contacts": contacts}
+
+
+@app.get("/direct-chat/conversations")
+def get_direct_conversations(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "investor", "mentor"})
+    conversations = (
+        db.query(DirectConversation)
+        .filter(or_(DirectConversation.user_one_id == current_user.id, DirectConversation.user_two_id == current_user.id))
+        .order_by(DirectConversation.updated_at.desc(), DirectConversation.id.desc())
+        .all()
+    )
+    visible = []
+    for conversation in conversations:
+        participant_id = conversation.user_two_id if conversation.user_one_id == current_user.id else conversation.user_one_id
+        participant = db.query(AppUser).filter(AppUser.id == participant_id).first()
+        if participant and can_view_direct_conversation(current_user, participant, db):
+            visible.append(conversation)
+    return {"conversations": [direct_conversation_payload(conversation, current_user, db) for conversation in visible]}
+
+
+@app.post("/direct-chat/conversations")
+def create_direct_conversation(
+    payload: DirectConversationRequest,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "investor", "mentor"})
+    participant = get_user_or_404(payload.participant_user_id, db)
+    if not can_start_direct_chat(current_user, participant, db):
+        raise HTTPException(status_code=403, detail="You cannot start a chat with this user yet")
+
+    user_one_id, user_two_id = direct_pair(current_user.id, participant.id)
+    conversation = (
+        db.query(DirectConversation)
+        .filter(DirectConversation.user_one_id == user_one_id, DirectConversation.user_two_id == user_two_id)
+        .first()
+    )
+    if not conversation:
+        conversation = DirectConversation(user_one_id=user_one_id, user_two_id=user_two_id)
+        db.add(conversation)
+        db.commit()
+        db.refresh(conversation)
+
+    return {"conversation": direct_conversation_payload(conversation, current_user, db)}
+
+
+@app.get("/direct-chat/conversations/{conversation_id}/messages")
+def get_direct_messages(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "investor", "mentor"})
+    conversation = db.query(DirectConversation).filter(DirectConversation.id == conversation_id).first()
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    require_conversation_participant(conversation, current_user)
+    require_conversation_visible(conversation, current_user, db)
+    messages = (
+        db.query(DirectMessage)
+        .filter(DirectMessage.conversation_id == conversation.id)
+        .order_by(DirectMessage.created_at.asc(), DirectMessage.id.asc())
+        .all()
+    )
+    return {"messages": [direct_message_payload(message) for message in messages]}
+
+
+@app.post("/direct-chat/conversations/{conversation_id}/messages")
+def send_direct_message(
+    conversation_id: int,
+    payload: DirectMessageRequest,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "investor", "mentor"})
+    content = payload.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    conversation = db.query(DirectConversation).filter(DirectConversation.id == conversation_id).first()
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    require_conversation_participant(conversation, current_user)
+    require_conversation_visible(conversation, current_user, db)
+
+    message = DirectMessage(conversation_id=conversation.id, sender_user_id=current_user.id, content=content)
+    conversation.updated_at = func.now()
+    db.add(message)
+    db.commit()
+    db.refresh(message)
+    return {"message": direct_message_payload(message)}
+
+
 @app.post("/chat")
 def chat_post(
     payload: ChatRequest,
@@ -1249,6 +1643,14 @@ Focus on:
 - How to use the platform to review founders and investment plans
 - Balanced judgement without making final investment decisions
 """,
+        "mentor": """
+You are speaking to a human mentor.
+Focus on:
+- Helping mentors guide founders with practical, human judgement
+- Reviewing founder readiness, risks and investor-preparation gaps
+- Suggesting better investor outreach paths without exposing private contact details
+- Helping mentors bridge founder and investor conversations responsibly
+""",
         "admin": """
 You are speaking to a programme administrator.
 Focus on:
@@ -1285,13 +1687,14 @@ When answering:
 - Do not mention these safety rules unless the user asks why data is unavailable.
 
 Platform truth:
-- FounderAI currently has founder profile and evaluation, progress updates, Alex AI mentor, investor directory, founder opportunities, matching board, investor profile, investment plans, and admin command center.
+- FounderAI currently has founder profile and evaluation, progress updates, Alex AI mentor, investor directory, founder opportunities, matching board, investor profile, investment plans, mentor profiles, mentor requests, and admin command center.
 - Do not invent tabs, tools, pages, scores, documents or workflows that do not exist in the app.
 - If a useful feature does not exist yet, say it could be added later instead of pretending it exists.
 
 Data access rules:
 - Founder users can use their own founder profile, own evaluation, own progress updates, visible investor profiles, visible investment plans and their own match summaries.
 - Investor users can use their own investor profile, own investment plans and visible founder opportunity/match summaries, but not private founder progress updates or admin review notes.
+- Mentor users can use visible founder profiles, visible investor profiles and their own mentor requests, but should not expose mentor contact details unless a request is accepted.
 - Admin users can use programme operations data for oversight and support, but should still avoid exposing secrets, authentication data or unnecessary personal data.
 
 Database context:
@@ -1335,6 +1738,8 @@ def save_chat_exchange(db: Session | None, user_id: int | None, question: str, a
 def build_platform_ai_context(db: Session, role: str, user_id: int | None):
     founders = db.query(FounderProfile).all()
     investors = db.query(InvestorProfile).all()
+    mentors = db.query(MentorProfile).all()
+    mentor_requests = db.query(MentorRequest).all()
     plans = db.query(InvestmentPlan).all()
     updates = (
         db.query(ProgressUpdate)
@@ -1351,6 +1756,8 @@ def build_platform_ai_context(db: Session, role: str, user_id: int | None):
         "counts": {
             "founders": len(founders),
             "investors": len(investors),
+            "mentors": len(mentors),
+            "mentor_requests": len(mentor_requests),
             "investment_plans": len(plans),
             "progress_updates": len(updates),
         },
@@ -1374,6 +1781,12 @@ def build_platform_ai_context(db: Session, role: str, user_id: int | None):
             for update in updates
             if update.user_id == user_id
         ][:5]
+        context["visible_mentors"] = [compact_public_mentor_context(mentor) for mentor in mentors][:10]
+        context["my_mentor_requests"] = [
+            compact_mentor_request_context(request)
+            for request in mentor_requests
+            if request.founder_user_id == user_id
+        ][:10]
 
     if role == "investor" and user_id:
         own_profile = next((investor for investor in investors if investor.user_id == user_id), None)
@@ -1389,9 +1802,22 @@ def build_platform_ai_context(db: Session, role: str, user_id: int | None):
             for founder in founders
         ][:10]
 
+    if role == "mentor" and user_id:
+        own_profile = next((mentor for mentor in mentors if mentor.user_id == user_id), None)
+        context["my_mentor_profile"] = compact_private_mentor_context(own_profile) if own_profile else None
+        context["visible_founders"] = [compact_public_founder_context(founder) for founder in founders][:15]
+        context["visible_investors"] = [compact_public_investor_context(investor, plans) for investor in investors][:15]
+        context["my_mentor_requests"] = [
+            compact_mentor_request_context(request)
+            for request in mentor_requests
+            if request.mentor_user_id == user_id
+        ][:10]
+
     if role == "admin":
         context["founders"] = [compact_private_founder_context(founder) for founder in founders][:25]
         context["investors"] = [compact_private_investor_context(investor, plans) for investor in investors][:25]
+        context["mentors"] = [compact_private_mentor_context(mentor) for mentor in mentors][:25]
+        context["mentor_requests"] = [compact_mentor_request_context(request) for request in mentor_requests][:25]
         context["top_matches"] = build_context_matches(db, audience="admin", limit=20)
         context["recent_progress_updates"] = [compact_progress_context(update) for update in updates[:10]]
         context["review_queue"] = [
@@ -1401,7 +1827,7 @@ def build_platform_ai_context(db: Session, role: str, user_id: int | None):
             or founder.evaluation_decision != "Approved"
         ][:10]
 
-    if role in {"founder", "investor"} and not user_id:
+    if role in {"founder", "investor", "mentor"} and not user_id:
         context["permission_note"] = "No signed-in user id was supplied, so only general role guidance is available."
 
     return context
@@ -1535,6 +1961,52 @@ def compact_investment_plan_context(plan):
         "geography": safe_text(plan.geography, 160),
         "thesis": safe_text(plan.thesis, 320),
         "interest_level": safe_text(plan.interest_level, 80),
+    }
+
+
+def compact_public_mentor_context(mentor):
+    if not mentor:
+        return None
+    return {
+        "mentor_name": safe_text(mentor.mentor_name, 120),
+        "role_title": safe_text(mentor.role_title, 120),
+        "company": safe_text(mentor.company, 120),
+        "location": safe_text(mentor.location, 120),
+        "bio": safe_text(mentor.bio, 280),
+        "expertise": safe_text(mentor.expertise, 320),
+        "sectors": safe_text(mentor.sectors, 160),
+        "stages": safe_text(mentor.stages, 160),
+        "availability": safe_text(mentor.availability, 160),
+        "session_style": safe_text(mentor.session_style, 160),
+        "investor_network": safe_text(mentor.investor_network, 280),
+    }
+
+
+def compact_private_mentor_context(mentor):
+    data = compact_public_mentor_context(mentor)
+    if not data or not mentor:
+        return data
+    data.update(
+        {
+            "contact_email": safe_text(mentor.contact_email, 160),
+            "contact_note": safe_text(mentor.contact_note, 280),
+            "linkedin": safe_text(mentor.linkedin, 160),
+            "website": safe_text(mentor.website, 160),
+        }
+    )
+    return data
+
+
+def compact_mentor_request_context(request):
+    if not request:
+        return None
+    return {
+        "founder_user_id": request.founder_user_id,
+        "mentor_user_id": request.mentor_user_id,
+        "status": request.status,
+        "message": safe_text(request.message, 320),
+        "mentor_response": safe_text(request.mentor_response, 320),
+        "meeting_link_available": bool(request.meeting_link),
     }
 
 
@@ -1709,6 +2181,7 @@ def small_talk_response(role: str):
     labels = {
         "founder": "founder",
         "investor": "investor",
+        "mentor": "mentor",
         "admin": "admin",
     }
     return f"Hi, I’m Alex, your AI mentor. I’m here to help with {labels.get(role, 'startup')} questions whenever you’re ready."
@@ -1718,7 +2191,7 @@ def get_founders(
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
 ):
-    require_roles(current_user, {"investor", "admin"})
+    require_roles(current_user, {"investor", "mentor", "admin"})
 
     profiles = db.query(FounderProfile).all()
 
@@ -1747,11 +2220,19 @@ def get_investors(
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
 ):
-    require_roles(current_user, {"founder", "admin"})
+    require_roles(current_user, {"founder", "mentor", "admin"})
 
     profiles = db.query(InvestorProfile).all()
 
     investors = []
+    requests_by_investor = {}
+    if current_user.role == "founder":
+        requests = (
+            db.query(InvestorRequest)
+            .filter(InvestorRequest.founder_user_id == current_user.id)
+            .all()
+        )
+        requests_by_investor = {request.investor_user_id: request for request in requests}
 
     for profile in profiles:
         plans = (
@@ -1759,9 +2240,214 @@ def get_investors(
             .filter(InvestmentPlan.user_id == profile.user_id)
             .all()
         )
-        investors.append(investor_public_payload(profile, plans))
+        investors.append(investor_public_payload(profile, plans, request=requests_by_investor.get(profile.user_id)))
 
     return investors
+
+
+@app.get("/mentors")
+def get_mentors(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "investor", "mentor", "admin"})
+    profiles = db.query(MentorProfile).all()
+
+    requests_by_mentor = {}
+    if current_user.role == "founder":
+        requests = (
+            db.query(MentorRequest)
+            .filter(MentorRequest.founder_user_id == current_user.id)
+            .all()
+        )
+        requests_by_mentor = {request.mentor_user_id: request for request in requests}
+
+    mentors = []
+    for profile in profiles:
+        request = requests_by_mentor.get(profile.user_id)
+        include_contact = (
+            current_user.role == "admin"
+            or current_user.id == profile.user_id
+            or (request is not None and request.status == "Accepted")
+        )
+        mentors.append(mentor_profile_payload(profile, include_contact=include_contact, request=request))
+
+    return mentors
+
+
+@app.post("/mentor-requests")
+def create_mentor_request(
+    payload: MentorRequestCreate,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "admin"})
+    mentor_user = get_user_or_404(payload.mentor_user_id, db)
+    if mentor_user.role != "mentor":
+        raise HTTPException(status_code=400, detail="Requests can only be sent to mentor accounts")
+
+    existing = (
+        db.query(MentorRequest)
+        .filter(
+            MentorRequest.founder_user_id == current_user.id,
+            MentorRequest.mentor_user_id == payload.mentor_user_id,
+        )
+        .first()
+    )
+    if existing:
+        existing.message = payload.message
+        existing.status = "Pending"
+        existing.mentor_response = None
+        existing.meeting_link = None
+        request = existing
+    else:
+        request = MentorRequest(
+            founder_user_id=current_user.id,
+            mentor_user_id=payload.mentor_user_id,
+            message=payload.message,
+            status="Pending",
+        )
+        db.add(request)
+
+    db.commit()
+    db.refresh(request)
+    return {"request": mentor_request_payload(request)}
+
+
+@app.get("/mentor-requests")
+def get_mentor_requests(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "mentor", "admin"})
+    query = db.query(MentorRequest)
+    if current_user.role == "founder":
+        query = query.filter(MentorRequest.founder_user_id == current_user.id)
+    elif current_user.role == "mentor":
+        query = query.filter(MentorRequest.mentor_user_id == current_user.id)
+
+    requests = query.order_by(MentorRequest.created_at.desc()).all()
+    results = []
+    for request in requests:
+        founder = db.query(FounderProfile).filter(FounderProfile.user_id == request.founder_user_id).first()
+        mentor = db.query(MentorProfile).filter(MentorProfile.user_id == request.mentor_user_id).first()
+        include_contact = current_user.role == "admin" or request.status == "Accepted"
+        results.append(mentor_request_payload(request, founder=founder, mentor=mentor, include_contact=include_contact))
+    return {"requests": results}
+
+
+@app.put("/mentor-requests/{request_id}")
+def update_mentor_request(
+    request_id: int,
+    payload: MentorRequestUpdate,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"mentor", "admin"})
+    request = db.query(MentorRequest).filter(MentorRequest.id == request_id).first()
+    if not request:
+        raise HTTPException(status_code=404, detail="Mentor request not found")
+    if current_user.role == "mentor" and request.mentor_user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="You can only manage your own mentor requests")
+    if payload.status not in {"Pending", "Accepted", "Rejected"}:
+        raise HTTPException(status_code=400, detail="Status must be Pending, Accepted, or Rejected")
+
+    request.status = payload.status
+    request.mentor_response = payload.mentor_response
+    request.meeting_link = payload.meeting_link
+    db.commit()
+    db.refresh(request)
+    founder = db.query(FounderProfile).filter(FounderProfile.user_id == request.founder_user_id).first()
+    mentor = db.query(MentorProfile).filter(MentorProfile.user_id == request.mentor_user_id).first()
+    return {"request": mentor_request_payload(request, founder=founder, mentor=mentor, include_contact=request.status == "Accepted")}
+
+
+@app.post("/investor-requests")
+def create_investor_request(
+    payload: InvestorRequestCreate,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder"})
+    investor_user = get_user_or_404(payload.investor_user_id, db)
+    if investor_user.role != "investor":
+        raise HTTPException(status_code=400, detail="Requests can only be sent to investor accounts")
+
+    existing = (
+        db.query(InvestorRequest)
+        .filter(
+            InvestorRequest.founder_user_id == current_user.id,
+            InvestorRequest.investor_user_id == payload.investor_user_id,
+        )
+        .first()
+    )
+    if existing:
+        existing.message = payload.message
+        existing.status = "Pending"
+        existing.investor_response = None
+        existing.meeting_link = None
+        request = existing
+    else:
+        request = InvestorRequest(
+            founder_user_id=current_user.id,
+            investor_user_id=payload.investor_user_id,
+            message=payload.message,
+            status="Pending",
+        )
+        db.add(request)
+
+    db.commit()
+    db.refresh(request)
+    return {"request": investor_request_payload(request)}
+
+
+@app.get("/investor-requests")
+def get_investor_requests(
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"founder", "investor", "admin"})
+    query = db.query(InvestorRequest)
+    if current_user.role == "founder":
+        query = query.filter(InvestorRequest.founder_user_id == current_user.id)
+    elif current_user.role == "investor":
+        query = query.filter(InvestorRequest.investor_user_id == current_user.id)
+
+    requests = query.order_by(InvestorRequest.created_at.desc()).all()
+    results = []
+    for request in requests:
+        founder = db.query(FounderProfile).filter(FounderProfile.user_id == request.founder_user_id).first()
+        investor = db.query(InvestorProfile).filter(InvestorProfile.user_id == request.investor_user_id).first()
+        plans = db.query(InvestmentPlan).filter(InvestmentPlan.user_id == request.investor_user_id).all()
+        results.append(investor_request_payload(request, founder=founder, investor=investor, plans=plans))
+    return {"requests": results}
+
+
+@app.put("/investor-requests/{request_id}")
+def update_investor_request(
+    request_id: int,
+    payload: InvestorRequestUpdate,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_roles(current_user, {"investor", "admin"})
+    request = db.query(InvestorRequest).filter(InvestorRequest.id == request_id).first()
+    if not request:
+        raise HTTPException(status_code=404, detail="Investor request not found")
+    if current_user.role == "investor" and request.investor_user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="You can only manage your own investor requests")
+    if payload.status not in {"Pending", "Accepted", "Rejected"}:
+        raise HTTPException(status_code=400, detail="Status must be Pending, Accepted, or Rejected")
+
+    request.status = payload.status
+    request.investor_response = payload.investor_response
+    request.meeting_link = payload.meeting_link
+    db.commit()
+    db.refresh(request)
+    founder = db.query(FounderProfile).filter(FounderProfile.user_id == request.founder_user_id).first()
+    investor = db.query(InvestorProfile).filter(InvestorProfile.user_id == request.investor_user_id).first()
+    plans = db.query(InvestmentPlan).filter(InvestmentPlan.user_id == request.investor_user_id).all()
+    return {"request": investor_request_payload(request, founder=founder, investor=investor, plans=plans)}
 
 
 @app.get("/users/{user_id}/progress-updates")
@@ -1857,14 +2543,14 @@ def get_matches(
         if user_id and user_id != current_user.id:
             raise HTTPException(status_code=403, detail="You can only view your own matches")
         investor_query = investor_query.filter(InvestorProfile.user_id == current_user.id)
-    elif current_user.role == "admin":
+    elif current_user.role in {"admin", "mentor"}:
         if user_id:
             get_user_or_404(user_id, db)
             investor_query = investor_query.filter(InvestorProfile.user_id == user_id)
     else:
         raise HTTPException(status_code=403, detail="You do not have permission to view matches")
 
-    if user_id and current_user.role not in {"investor", "admin"}:
+    if user_id and current_user.role not in {"investor", "admin", "mentor"}:
         get_user_or_404(user_id, db)
 
     founders = founder_query.all()

@@ -4,6 +4,7 @@ import { PublicNav } from "@/components/PublicNav";
 const rolePaths = [
   { title: "Founders", stat: "Visibility", detail: "Build a portfolio, get guidance and show investors real progress." },
   { title: "Investors", stat: "Access", detail: "Find promising early and revenue-stage startups with clearer context." },
+  { title: "Mentors", stat: "Guidance", detail: "Support founders with expert judgement, preparation and warm ecosystem direction." },
   { title: "Programmes", stat: "Admin", detail: "Control, track, audit and verify founder and investor support across the programme." },
 ];
 
@@ -20,7 +21,7 @@ export default function Home() {
               Making startup support and investment easier to access.
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-700">
-              FounderAI helps students, graduates, professionals and early-stage teams move from ideation to revenue by building a stronger portfolio, getting AI-guided support, tracking progress and becoming visible to the right investors.
+              FounderAI helps students, graduates, professionals and early-stage teams move from ideation to revenue by building a stronger portfolio, getting AI-guided support, connecting with mentors, tracking progress and becoming visible to the right investors.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link className="button-primary" href="/login">
@@ -46,9 +47,9 @@ export default function Home() {
       <section id="preview" className="mx-auto max-w-7xl px-6 py-14">
         <div className="mb-8 max-w-2xl">
           <span className="badge">Platform overview</span>
-          <h2 className="mt-4 text-4xl font-black">Built for founders, investors and programme teams.</h2>
+          <h2 className="mt-4 text-4xl font-black">Built for founders, investors, mentors and programme teams.</h2>
         </div>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-4">
           {rolePaths.map((role) => (
             <section key={role.title} className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-emerald-300 hover:shadow-xl">
               <p className="text-sm font-black uppercase text-teal-800">{role.title}</p>
@@ -60,6 +61,22 @@ export default function Home() {
       </section>
 
       <section className="border-y border-slate-200 bg-white">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-14 lg:grid-cols-[1fr_1fr]">
+          <MentorVisual />
+          <div>
+            <span className="badge">Human mentors</span>
+            <h2 className="mt-4 text-4xl font-black">A human guidance layer beside Alex AI.</h2>
+            <p className="mt-4 max-w-xl leading-8 text-slate-600">
+              Mentors help founders interpret feedback, prepare for investor conversations, build confidence and choose the right next move. Founders request guidance, mentors accept, and private platform chat unlocks only after approval.
+            </p>
+            <Link className="mt-7 inline-flex button-secondary" href="/for-mentors">
+              Explore mentor role
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-b border-slate-200 bg-white">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-14 lg:grid-cols-[0.95fr_1.05fr]">
           <div>
           <span className="badge">Alex AI</span>
@@ -75,7 +92,7 @@ export default function Home() {
       <section className="border-b border-slate-200 bg-white">
         <div className="mx-auto grid max-w-7xl gap-5 px-6 py-14 md:grid-cols-4">
           {[
-            ["Signup", "Choose founder, investor or admin role."],
+            ["Signup", "Choose founder, investor, mentor or admin role."],
             ["Build portfolio", "Create a structured startup profile that increases visibility."],
             ["Use Alex AI", "Get guidance on the next action, funding readiness and growth."],
             ["Track outcomes", "Update progress, improve evaluation and find better investor fit."],
@@ -111,6 +128,37 @@ export default function Home() {
         </div>
       </footer>
     </main>
+  );
+}
+
+function MentorVisual() {
+  return (
+    <div className="rounded-[10px] border border-slate-200 bg-white p-6 shadow-xl transition duration-300 hover:-translate-y-1 hover:shadow-[0_26px_70px_rgba(15,23,42,0.16)]">
+      <p className="text-sm font-black uppercase text-teal-800">Mentor workspace</p>
+      <h2 className="mt-2 text-3xl font-black">Guidance requests</h2>
+      <div className="mt-5 space-y-3">
+        <MentorRow name="SignalCo" detail="Pitch readiness · AI · MVP" status="Accepted" />
+        <MentorRow name="ImpactGrid" detail="Fundraising plan · Pre-seed" status="Pending" />
+        <MentorRow name="OpsPilot" detail="Investor intro strategy" status="Review" />
+      </div>
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <Signal label="Mentor" value="Expert" />
+        <Signal label="Founder" value="Guided" />
+        <Signal label="Investor" value="Prepared" />
+      </div>
+    </div>
+  );
+}
+
+function MentorRow({ name, detail, status }: { name: string; detail: string; status: string }) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+      <div>
+        <p className="font-black">{name}</p>
+        <p className="mt-1 text-sm font-bold text-slate-500">{detail}</p>
+      </div>
+      <p className="rounded-full bg-teal-50 px-3 py-1 text-sm font-black text-teal-800">{status}</p>
+    </div>
   );
 }
 

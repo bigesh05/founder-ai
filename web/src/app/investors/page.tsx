@@ -1,29 +1,82 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { RequireUser } from "@/components/RequireUser";
 import { EmptyState, MetricCard, PageHeader, PercentBadge } from "@/components/VisualBits";
 import { apiRequest, type AuthUser, type FounderInvestorMatch, type Investor } from "@/lib/api";
 
 export default function InvestorsPage() {
   return (
-    <RequireUser roles={["founder", "admin"]}>
+    <RequireUser roles={["founder", "mentor", "admin"]}>
       {(user) => <InvestorsContent user={user} />}
     </RequireUser>
   );
 }
 
 function InvestorsContent({ user }: { user: AuthUser }) {
+  const router = useRouter();
   const [investors, setInvestors] = useState<Investor[]>([]);
   const [matches, setMatches] = useState<FounderInvestorMatch[]>([]);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [messageByInvestor, setMessageByInvestor] = useState<Record<number, string>>({});
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  async function loadInvestors() {
+    try {
+      const data = await apiRequest<Investor[]>("/investors");
+      setInvestors(data ?? []);
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load investors.");
+    }
+  }
 
   useEffect(() => {
-    apiRequest<Investor[]>("/investors").then(setInvestors);
-    apiRequest<{ matches: FounderInvestorMatch[] }>("/matches").then((data) =>
-      setMatches(data.matches.filter((match) => user.role === "admin" || match.founder.user_id === user.id)),
-    );
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadInvestors();
+    if (user.role === "mentor") {
+      void Promise.resolve().then(() => setMatches([]));
+    } else {
+      apiRequest<{ matches: FounderInvestorMatch[] }>("/matches").then((data) =>
+        setMatches(data.matches.filter((match) => user.role === "admin" || match.founder.user_id === user.id)),
+      );
+    }
   }, [user.id, user.role]);
+
+  async function requestInvestor(event: FormEvent<HTMLFormElement>, investor: Investor) {
+    event.preventDefault();
+    setNotice("");
+    setError("");
+    try {
+      await apiRequest("/investor-requests", {
+        method: "POST",
+        body: JSON.stringify({
+          investor_user_id: investor.user_id,
+          message: messageByInvestor[investor.user_id] || "",
+        }),
+      });
+      setNotice("Investor conversation request sent.");
+      await loadInvestors();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send investor request.");
+    }
+  }
+
+  async function startConversation(investor: Investor) {
+    setNotice("");
+    setError("");
+    try {
+      await apiRequest("/direct-chat/conversations", {
+        method: "POST",
+        body: JSON.stringify({ participant_user_id: investor.user_id }),
+      });
+      router.push("/chat");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start conversation.");
+    }
+  }
 
   const bestMatchByInvestor = new Map<number, FounderInvestorMatch>();
   for (const match of matches) {
@@ -47,13 +100,23 @@ function InvestorsContent({ user }: { user: AuthUser }) {
     <div>
       <PageHeader
         eyebrow={isAdmin ? "Investor records" : "Investor directory"}
-        title={isAdmin ? "Investor records and best founder matches" : "Investors matched to your founder profile"}
+        title={
+          isAdmin
+            ? "Investor records and best founder matches"
+            : user.role === "mentor"
+              ? "Investor directory for mentor introductions"
+              : "Investors matched to your founder profile"
+        }
         description={
           isAdmin
             ? "Review registered investors, their investment plans and the strongest match percentage currently calculated for each investor."
-          : "Explore investors who have shared their focus areas, with a match percentage and the reason the connection may be relevant."
+            : user.role === "mentor"
+              ? "Browse investor focus areas so you can guide founders toward better-fit conversations."
+            : "Explore investors who have shared their focus areas, with a match percentage and the reason the connection may be relevant."
         }
       />
+      {notice && <p className="mt-6 rounded-lg bg-teal-50 p-3 text-teal-800">{notice}</p>}
+      {error && <p className="mt-6 rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
       {isAdmin && (
         <section className="mt-8 grid gap-4 md:grid-cols-4">
           <MetricCard label="Investor profiles" value={investors.length} accent />
@@ -89,15 +152,59 @@ function InvestorsContent({ user }: { user: AuthUser }) {
                     <Tag>{investor.plans?.length ? `${investor.plans.length} plans` : "No plans"}</Tag>
                   </div>
                 </div>
-                <div className="grid min-w-80 gap-3 sm:grid-cols-2">
-                  <PercentBadge label={isAdmin ? "Best match" : "Match"} value={bestMatch?.match_percentage ?? 0} />
+                <div className={`grid min-w-80 gap-3 ${user.role === "mentor" ? "" : "sm:grid-cols-2"}`}>
+                  {user.role !== "mentor" && (
+                    <PercentBadge label={isAdmin ? "Best match" : "Match"} value={bestMatch?.match_percentage ?? 0} />
+                  )}
                   <QuickStat label="Plans" value={investor.plans?.length ?? 0} />
                 </div>
               </div>
-              {!isAdmin && (
+              {!isAdmin && user.role !== "mentor" && (
                 <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-600">
                   {bestMatch?.reason ?? "Save your founder profile and ask the investor to add an investment plan for better matching."}
                 </p>
+              )}
+              {user.role === "founder" && (
+                <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <p className="text-sm font-bold uppercase text-slate-400">Conversation access</p>
+                      <p className="mt-1 text-xl font-black">{investor.request?.status || "Not requested"}</p>
+                    </div>
+                    {investor.request?.status === "Accepted" && (
+                      <button onClick={() => void startConversation(investor)} className="button-primary">
+                        Start conversation
+                      </button>
+                    )}
+                  </div>
+                  {investor.request?.status === "Pending" && (
+                    <p className="mt-3 text-sm leading-6 text-slate-600">
+                      Your request is waiting for the investor to accept. Chat unlocks after acceptance.
+                    </p>
+                  )}
+                  {investor.request?.status === "Accepted" && (
+                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                      <Detail label="Investor response" value={investor.request.investor_response} />
+                      <Detail label="Meeting / chat link" value={investor.request.meeting_link} />
+                    </div>
+                  )}
+                  {investor.request?.status !== "Accepted" && investor.request?.status !== "Pending" && (
+                    <form onSubmit={(event) => void requestInvestor(event, investor)} className="mt-4">
+                      <label>
+                        <span className="label">Request message</span>
+                        <textarea
+                          value={messageByInvestor[investor.user_id] ?? ""}
+                          onChange={(event) => setMessageByInvestor((current) => ({ ...current, [investor.user_id]: event.target.value }))}
+                          className="field min-h-24"
+                          placeholder="Explain why you want to connect with this investor..."
+                        />
+                      </label>
+                      <button className="mt-3 button-primary">
+                        {investor.request?.status === "Rejected" ? "Request again" : "Request conversation"}
+                      </button>
+                    </form>
+                  )}
+                </div>
               )}
               {investor.plans && investor.plans.length > 0 && (
                 <div className="mt-4 grid gap-3">

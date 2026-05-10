@@ -94,9 +94,46 @@ const investorSteps: StepConfig[] = [
   },
 ];
 
+const mentorSteps: StepConfig[] = [
+  {
+    title: "Mentor profile",
+    text: "Create the expert profile founders will review before requesting guidance.",
+    fields: [
+      { name: "mentor_name", label: "Mentor name" },
+      { name: "role_title", label: "Role / title" },
+      { name: "company", label: "Company / organisation" },
+      { name: "location", label: "Location" },
+      { name: "website", label: "Website" },
+      { name: "linkedin", label: "LinkedIn" },
+    ],
+  },
+  {
+    title: "Expertise and support",
+    text: "Describe where you can help founders most: strategy, fundraising, product, sales, operations or network introductions.",
+    fields: [
+      { name: "bio", label: "Mentor bio", kind: "textarea" },
+      { name: "expertise", label: "Expertise areas", kind: "textarea" },
+      { name: "sectors", label: "Sectors you support" },
+      { name: "stages", label: "Startup stages you support" },
+      { name: "experience_years", label: "Years of experience" },
+    ],
+  },
+  {
+    title: "Availability and contact",
+    text: "Contact details stay hidden from founders until you accept their request.",
+    fields: [
+      { name: "availability", label: "Availability" },
+      { name: "session_style", label: "Session style" },
+      { name: "investor_network", label: "Investor network / introduction support", kind: "textarea" },
+      { name: "contact_email", label: "Contact email" },
+      { name: "contact_note", label: "Contact note", kind: "textarea" },
+    ],
+  },
+];
+
 export default function OnboardingPage() {
   return (
-    <RequireUser roles={["founder", "investor"]}>
+    <RequireUser roles={["founder", "investor", "mentor"]}>
       {(user) => <OnboardingContent user={user} />}
     </RequireUser>
   );
@@ -104,11 +141,12 @@ export default function OnboardingPage() {
 
 function OnboardingContent({ user }: { user: AuthUser }) {
   const router = useRouter();
-  const steps = user.role === "founder" ? founderSteps : investorSteps;
+  const steps = user.role === "founder" ? founderSteps : user.role === "mentor" ? mentorSteps : investorSteps;
   const [stepIndex, setStepIndex] = useState(0);
   const [values, setValues] = useState<FormState>(() => ({
     founder_name: user.full_name ?? "",
     investor_name: user.full_name ?? "",
+    mentor_name: user.full_name ?? "",
   }));
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -153,7 +191,7 @@ function OnboardingContent({ user }: { user: AuthUser }) {
           method: "PUT",
           body: JSON.stringify(pick(values, founderSteps.flatMap((item) => item.fields.map((field) => field.name)))),
         });
-      } else {
+      } else if (user.role === "investor") {
         await apiRequest(`/users/${user.id}/investor-profile`, {
           method: "PUT",
           body: JSON.stringify(pick(values, ["investor_name", "firm", "role_title", "location", "bio", "website"])),
@@ -167,9 +205,14 @@ function OnboardingContent({ user }: { user: AuthUser }) {
             body: JSON.stringify(plan),
           });
         }
+      } else {
+        await apiRequest(`/users/${user.id}/mentor-profile`, {
+          method: "PUT",
+          body: JSON.stringify(pick(values, mentorSteps.flatMap((item) => item.fields.map((field) => field.name)))),
+        });
       }
 
-      router.push(user.role === "founder" ? "/profile" : "/dashboard");
+      router.push(user.role === "founder" || user.role === "mentor" ? "/profile" : "/dashboard");
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Could not save onboarding.");
     } finally {
@@ -181,7 +224,13 @@ function OnboardingContent({ user }: { user: AuthUser }) {
     <div>
       <PageHeader
         eyebrow={`${user.role} onboarding`}
-        title={user.role === "founder" ? "Build your founder profile step by step." : "Set up your investor profile."}
+        title={
+          user.role === "founder"
+            ? "Build your founder profile step by step."
+            : user.role === "mentor"
+              ? "Set up your mentor profile."
+              : "Set up your investor profile."
+        }
         description="Every step can be skipped. Anything you leave blank stays blank and can be edited later from your profile."
       />
 
